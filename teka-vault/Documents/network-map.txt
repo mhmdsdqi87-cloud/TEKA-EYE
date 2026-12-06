@@ -1,0 +1,5 @@
+Local network map
+=================
+Router: local Wi-Fi (no internet required)
+Host: this machine, control center on port 3000
+Clients: paired phones, tablets and PCs on the same LAN

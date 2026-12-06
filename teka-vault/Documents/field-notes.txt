@@ -1,0 +1,5 @@
+Field notes
+===========
+- Host pairing uses one-time TEKA-XXXX-XXXX codes.
+- Devices stay unapproved until the host owner accepts them.
+- Sessions are always visible on the host dashboard.

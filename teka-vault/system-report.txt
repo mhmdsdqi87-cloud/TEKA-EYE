@@ -1,0 +1,3 @@
+TEKA EYE — vault initialized 2026-12-06T13:42:21.893Z
+This vault is the approved file-transfer area.
+Access outside this directory is blocked by the path sandbox.
