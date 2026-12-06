@@ -1,0 +1,63 @@
+// TEKA EYE — Control Center registry schema.
+// Offline-first: every record lives in the local SQLite database on the host machine.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// A paired client device (Windows desktop, Android, iPhone, tablet).
+model Device {
+  id               String    @id @default(cuid())
+  name             String
+  deviceType       String // WINDOWS | ANDROID | IPHONE | TABLET
+  status           String    @default("PENDING") // PENDING | APPROVED | REVOKED
+  profile          String    @default("VIEWER") // VIEWER | OPERATOR | CONTROLLER | ADMIN
+  tokenHash        String? // SHA-256 of the device session token (never the token itself)
+  connectionStatus String    @default("OFFLINE") // ONLINE | OFFLINE
+  createdAt        DateTime  @default(now())
+  lastSeenAt       DateTime?
+  sessions         Session[]
+
+  @@index([status])
+}
+
+// One-time pairing codes presented as text or QR. Single use, short TTL.
+model PairingCode {
+  id         String    @id @default(cuid())
+  code       String    @unique // TEKA-XXXX-XXXX
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([code])
+}
+
+// An authorized remote session owned by a paired device.
+model Session {
+  id        String    @id @default(cuid())
+  deviceId  String
+  device    Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  kind      String // VIEW | CONTROL | FILES
+  status    String    @default("ACTIVE") // ACTIVE | ENDED
+  startedAt DateTime  @default(now())
+  endedAt   DateTime?
+
+  @@index([deviceId, status])
+}
+
+// Structured audit trail. Never stores tokens, passwords or file contents.
+model AuditEvent {
+  id        String    @id @default(cuid())
+  category  String // SYSTEM | DEVICE | SESSION | FILE | PROCESS | SECURITY
+  message   String
+  severity  String    @default("INFO") // INFO | WARN | CRITICAL
+  deviceId  String?
+  createdAt DateTime  @default(now())
+
+  @@index([createdAt])
+}

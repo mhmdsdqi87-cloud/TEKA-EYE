@@ -53,7 +53,7 @@ env/
 .eggs/
 
 # --- Runtime transfer artifacts (file vault uploads/downloads) ---
-upload/
+/upload/
 
 # --- Python build artifacts / packaging ---
 dist/
