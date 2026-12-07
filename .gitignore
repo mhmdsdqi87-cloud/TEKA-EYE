@@ -20,6 +20,7 @@ next-env.d.ts
 
 # --- Environment and secrets ---
 .env*
+!.env.example
 *.pem
 
 # --- Logs ---
@@ -54,6 +55,13 @@ env/
 
 # --- Runtime transfer artifacts (file vault uploads/downloads) ---
 /upload/
+
+# --- Sandbox preview artifacts (not part of the product) ---
+.teka-shots/
+.zscripts/
+.venv-build/
+TEKA_EYE_USB/
+mini-services/
 
 # --- Python build artifacts / packaging ---
 dist/

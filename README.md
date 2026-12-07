@@ -1,146 +1,200 @@
+<div align="center">
+
+<img src="assets/teka_eye_logo.png" alt="TEKA EYE logo" width="88"/>
+
 # TEKA EYE
 
-**The Eye of Teka.** An offline-first computer management and remote desktop system for your local network. TEKA EYE lets you observe, control, and administer a Windows machine from a phone, tablet, or second PC — over Wi-Fi or Ethernet, entirely inside your own LAN. No internet. No cloud. No accounts. Your machines, your network, your data.
+<img src="docs/assets/banner.svg" alt="TEKA EYE INIT SEQUENCE — animated banner" width="720"/>
 
-## Vision
+**Offline-first, consent-gated computer management for your own LAN.**
+**قراره بترکونیممم — no cloud, no accounts, no phone-home.**
 
-Modern remote tools assume connectivity: they relay your screen, your files, and your credentials through third-party servers. TEKA EYE rejects that model. The Control Center (a progressive web app) and the Windows host communicate directly over the local network. Discovery, pairing, streaming, and file transfer never leave the subnet. The result is a management tool that works in a workshop without uplink, on a studio LAN, in an air-gapped lab, or at home during an outage — with a surface area a cloud agent can never match.
+[![CI](https://github.com/mhmdsdqi87-cloud/TEKA-EYE/actions/workflows/ci.yml/badge.svg)](https://github.com/mhmdsdqi87-cloud/TEKA-EYE/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-C9A34A.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.12+-00FF66.svg)](https://www.python.org)
+[![Next.js](https://img.shields.io/badge/next.js-16-black)](https://nextjs.org)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20LAN-blue)](#)
+[![Security](https://img.shields.io/badge/security-capability%20authz%20%2B%20audit%20chain-C9A34A)](documentation/security.md)
 
-## Modules
+</div>
 
-| Module | Path | Purpose |
-| --- | --- | --- |
-| Control Center | `control-center/` | Next.js 16 + TypeScript PWA: dashboard, live system monitor, process manager, file manager, device pairing, security and audit views. Local REST API under `/api/*`, Prisma + SQLite device registry. |
-| Host | `host/` | Windows host launcher: PySide6 shell plus a FastAPI local server on port 8787. |
-| Core | `core/` | `system_monitor`, `desktop_capture`, `input_manager`, `file_manager`, `process_manager`. |
-| Network | `network/` | LAN discovery (UDP beacon on port 47880) and the local signaling registry. |
-| Security | `security/` | Pairing codes, token auth, permission profiles, device registry, audit log, TLS helper. |
-| Desktop | `desktop/` | PySide6 main window, dashboard widgets, dark/gold theme, and the INIT SEQUENCE cinematic startup (`desktop/splash/`). |
-| Shared | `shared/` | Pydantic schemas shared between host and Control Center. |
-| Tests | `tests/` | pytest unit, integration, and security tests. |
-| Packaging | `packaging/` | PyInstaller spec and Windows build script producing the `TEKA_EYE_USB/` portable layout. |
-| Documentation | `documentation/` | Architecture, security, installation, and user guides. |
+---
 
-## Feature Set
+## What is TEKA EYE?
 
-- **INIT SEQUENCE** — a ~20 second cinematic startup: matrix rain over pure black, the golden eye materializing with a glitch reveal, a futuristic iris-scan reticle, and terminal-style status messages that report the host's *genuine* initialization (config, vault, audit chain, API server, first metrics sample). ESC skips, `M` mutes (persisted), and the sequence cross-fades into the console. Fully configurable via `~/.teka_eye/splash.json` and `TEKA_EYE_SPLASH*` environment variables — see `documentation/splash.md`.
-- **Dashboard** — CPU, memory, storage, network, and uptime at a glance, refreshed on a 2-second polling cycle (configurable).
-- **System monitor** — per-core load, memory pressure, top processes, disk and network throughput.
-- **Process manager** — inspect and terminate processes, guarded by a protected-process list.
-- **File manager** — browse, transfer, and operate on files inside a sandboxed vault root, with path-traversal defense.
-- **Device pairing** — TEKA-XXXX-XXXX pairing codes with QR hand-off, host approval, and revocation.
-- **Access control** — VIEWER / OPERATOR / CONTROLLER / ADMIN permission profiles; hashed session tokens; rate limiting.
-- **Audit log** — JSON-Lines record of pairing, sessions, file operations, and process actions. Never logs secrets or file contents.
-- **Desktop viewing and input** — consent-gated screen streaming and remote input, delivered through the Windows host agent.
-- **Emergency stop** — one action that terminates all active sessions and disconnects every client.
+TEKA EYE is a **privacy-first, offline-first platform for managing your own Windows machines over a local network** — a phone, tablet or second PC becomes a live operator console for the machine on your bench: system telemetry, process management, a sandboxed file vault, QR device pairing and a real emergency kill switch.
 
-## Architecture at a Glance
+It is one product with two components:
 
-```text
-+--------------------------------------------------------------+
-|                     PRESENTATION                             |
-|   Control Center PWA (Next.js, phone/tablet/second PC)       |
-|   Windows Host GUI (PySide6 dashboard, dark/gold theme)      |
-+------------------------------+-------------------------------+
-                               |
-+------------------------------v-------------------------------+
-|                     APPLICATION                              |
-|   FastAPI host server (port 8787)  |  Control Center /api/*  |
-+------------------------------+-------------------------------+
-                               |
-+------------------------------v-------------------------------+
-|                         CORE                                 |
-|  system_monitor  desktop_capture  input_manager              |
-|  file_manager    process_manager                             |
-+------------------------------+-------------------------------+
-                               |
-+------------------------------v-------------------------------+
-|                     COMMUNICATION                            |
-|  UDP beacon discovery (47880) | local signaling | REST/WS    |
-+------------------------------+-------------------------------+
-                               |
-+------------------------------v-------------------------------+
-|                       SECURITY                               |
-|  pairing codes | tokens | profiles | audit log | TLS helper  |
-+--------------------------------------------------------------+
+| Component | Where | Stack | Role |
+| --- | --- | --- | --- |
+| **Host Agent** | `host/` + `core/` + `security/` + `desktop/` | Python 3.12 · FastAPI :8787 · PySide6 | The machine being managed: consent-gated capture, sandboxed vault, process manager, device registry, hash-chained audit log, and the cinematic **INIT SEQUENCE** boot |
+| **Control Center** | `src/` (repo root) | Next.js 16 · TypeScript · Tailwind 4 · Prisma/SQLite · PWA | The operator console: live dashboard, monitor, processes, files, devices, security center — behind an operator PIN |
+
+Everything runs **on the LAN**. No cloud relay, no third-party servers, no telemetry, no accounts.
+
+## The INIT SEQUENCE
+
+Every host boot opens with a 20-second cinematic startup — matrix rain, a scanning aperture-eye, a terminal feed reporting **genuine** initialization tasks (config validation, vault verification, audit-chain arming, API online check, first metrics sample), glitch transitions and a cross-fade handoff into the console. `ESC` skips. `M` mutes (persisted).
+
+| Boot | Reveal | Scan | Lock | Complete | Handoff |
+| --- | --- | --- | --- | --- | --- |
+| ![boot](preview/splash/frame_0008_t00.80_boot.png) | ![reveal](preview/splash/frame_0026_t02.60_reveal.png) | ![scan](preview/splash/frame_0120_t12.00_scan.png) | ![lock](preview/splash/frame_0162_t16.20_lock.png) | ![complete](preview/splash/frame_0183_t18.30_complete.png) | ![handoff](preview/splash/frame_0196_t19.60_handoff.png) |
+
+*Real rendered frames of the PySide6 INIT SEQUENCE (`tools/splash_preview.py`).*
+
+## Security Architecture
+
+Authentication and authorization are **separate layers**, and neither trusts the client:
+
+```mermaid
+flowchart TB
+    subgraph authn["1 · AUTHENTICATION"]
+        OP["Operator console<br/>loopback presence / operator PIN<br/>→ OPERATOR-CONSOLE identity"]
+        DEV["Paired device<br/>SHA-256 token, constant-time compare<br/>profile from server registry"]
+        PAIR["Pairing claim<br/>single-use TEKA-XXXX-XXXX code<br/>(the only bootstrap credential)"]
+    end
+    subgraph authz["2 · AUTHORIZATION"]
+        MATRIX["Capability matrix (server-side)<br/>VIEWER → OPERATOR → CONTROLLER → ADMIN<br/>no client-supplied profile · no overrides"]
+    end
+    subgraph core3["3 · PROTECTED SURFACE"]
+        FILES["File Vault<br/>realpath sandbox · reserved-name guard<br/>exclusive writes · 50 MB limit"]
+        PROC["Process Manager<br/>server-owned protected list<br/>no override parameter"]
+        SESSIONS["Sessions<br/>1 h expiry · kind ≤ profile<br/>revocation kills live sessions"]
+        KILL["Emergency Stop<br/>host ack · pairing codes burned<br/>60 s reconnect lockout"]
+    end
+    AUDIT["Audit chain<br/>SHA-256 linked · tamper-evident<br/>rotation · loud failures · live verify"]
+
+    OP --> MATRIX
+    DEV --> MATRIX
+    PAIR -->|"pending until approved"| DEV
+    MATRIX --> FILES & PROC & SESSIONS & KILL
+    FILES & PROC & SESSIONS & KILL --> AUDIT
 ```
 
-## Brand
+**Capability matrix (devices):**
 
-Deep black `#080808`, gold `#C9A34A`, minimalist geometric type. The UI is dark-first on both the PWA and the host desktop shell. Palette:
+| Capability | VIEWER | OPERATOR | CONTROLLER | ADMIN |
+| --- | :-: | :-: | :-: | :-: |
+| Read metrics / process list | ✓ | ✓ | ✓ | ✓ |
+| Terminate non-protected processes | — | ✓ | ✓ | ✓ |
+| File vault read / write | — | ✓ / ✓ | ✓ / ✓ | ✓ / ✓ |
+| Desktop view + input (consent-gated) | — | — | ✓ | ✓ |
+| Approve / revoke devices, read audit | — | — | — | ✓ |
+| Emergency stop | — | — | — | ✓ |
 
-| Role | Hex |
-| --- | --- |
-| Background (deep black) | `#080808` |
-| Accent (gold) | `#C9A34A` |
-| Surfaces | dark neutrals derived from `#080808` |
-| States | gold for active/attention, muted gray for idle |
+The full model — threat table, CSRF/rebinding defenses, tamper-evident audit, honest limitations — lives in [`documentation/security.md`](documentation/security.md). Every claim there is backed by the test suites: **44 Python security tests** (`tests/security/`) and **10 sandbox tests** (`tests/node/`), plus CI on every push.
 
-## Quick Start
+## Quickstart
 
-### Control Center (PWA)
-
-Requires Bun (or Node.js 20+).
+### Control Center (operator console)
 
 ```bash
-cd control-center
-bun install
-bun run db:push     # initialize the Prisma + SQLite registry
-bun run dev         # serves the PWA and local API on http://localhost:3000
+cp .env.example .env      # adjust if needed
+bun install               # or: npm install
+bun run db:deploy         # apply committed Prisma migrations
+bun run dev               # http://localhost:3000
 ```
 
-Open `http://localhost:3000` on the Control Center machine, or the same URL from a phone on the same LAN. Set `TEKA_VAULT_ROOT` to define the sandboxed file-vault directory.
+First launch asks for an **operator PIN** (stored only as a scrypt hash). Everything privileged behind it.
 
-### Windows Host
+### Windows Host (managed machine)
 
-Requires Python 3.12+ on Windows.
-
-```bash
+```bat
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
 python -m host.main
 ```
 
-The host shell opens and the local API listens on port 8787. Allow port 8787 through the Windows Firewall for private networks so LAN clients can reach it.
+The INIT SEQUENCE plays, then the console opens and the API serves on `127.0.0.1:8787`. LAN mode is an explicit opt-in (`TEKA_EYE_ALLOW_LAN=1` + `TEKA_EYE_BIND`) — see the [installation guide](documentation/installation.md).
 
-## Repository Structure
+### Pair a phone
+
+1. Issue a code (`TEKA-XXXX-XXXX`, 10-minute TTL, single use).
+2. Claim it from the device, approve it on the console with a profile.
+3. Sessions run inside the profile; revoke anytime — the credential is destroyed and live sessions die instantly.
+
+## Configuration Reference
+
+<details>
+<summary><strong>Host agent — <code>TEKA_EYE_*</code> variables</strong></summary>
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `TEKA_EYE_BIND` | Bind address | `127.0.0.1` |
+| `TEKA_EYE_ALLOW_LAN` | Required `1` for any non-loopback bind | `0` |
+| `TEKA_EYE_PORT` | API port | `8787` |
+| `TEKA_EYE_TLS_CERT` / `TEKA_EYE_TLS_KEY` | Enable HTTPS (TLS 1.2+) | unset |
+| `TEKA_EYE_VAULT_ROOTS` | Host vault roots (path-separated) | `~/TekaEyeVault` |
+| `TEKA_EYE_DATA_DIR` / `TEKA_EYE_LOG_DIR` | Registry, audit log, host log location | `~/.teka_eye/{data,logs}` |
+| `TEKA_EYE_PAIRING_TTL` / `TEKA_EYE_SESSION_TTL` | Code / session lifetime (seconds) | `600` / `3600` |
+
+</details>
+
+<details>
+<summary><strong>Control Center — <code>.env</code></strong></summary>
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `DATABASE_URL` | Prisma/SQLite registry | `file:./db/custom.db` |
+| `TEKA_VAULT_ROOT` | Console file-vault sandbox root | `<repo>/teka-vault` |
+| `TEKA_EYE_HOST_URL` | Where the kill switch finds the host | `http://127.0.0.1:8787` |
+| `TEKA_EYE_HOST_TOKEN` | Bearer token for a remote host | unset |
+| `TEKA_CC_TRUST_PROXY` | `1` only behind `deploy/caddy.production` | unset |
+
+</details>
+
+## Repository Layout
 
 ```text
-TEKA-EYE/
-    control-center/   Next.js 16 + TypeScript PWA and local REST API
-    host/             Windows host launcher (PySide6 shell + FastAPI, port 8787)
-    core/             system_monitor, desktop_capture, input_manager, file_manager, process_manager
-    network/          LAN discovery (UDP beacon 47880), local signaling registry
-    security/         pairing codes, token auth, permission profiles, audit log, TLS helper
-    desktop/          PySide6 main window, dashboard widgets, dark/gold theme
-    shared/           pydantic schemas and models
-    tests/            pytest unit, integration, and security tests
-    packaging/        PyInstaller spec + Windows build script (TEKA_EYE_USB/ layout)
-    documentation/    architecture, security, installation, user guide
-    assets/           brand SVG logo
-    requirements.txt  Python host dependencies
+host/            FastAPI control plane (:8787) + INIT SEQUENCE entrypoint
+core/            system monitor · process manager · file vault · capture · input
+security/        authn/authz · pairing · device registry · audit chain · TLS
+network/         UDP LAN discovery · (experimental) signaling
+desktop/         PySide6 console · cinematic INIT SEQUENCE splash
+src/             Next.js 16 Control Center (PWA) + API routes
+prisma/          schema + committed migrations
+shared/          API models shared by host endpoints
+tests/           security suites (python) · vault sandbox (bun)
+packaging/       PyInstaller spec · Windows build script
+deploy/          hardened production proxy config
+documentation/   architecture · security · installation · user guide · splash
 ```
 
-## Status
+## Documentation
 
-Delivered today, in the Control Center (Next.js PWA + local API): live hardware metrics, process listing and termination, vault-root file manager with upload/download and operations, device pairing with approval and revocation, permission profiles, audit log, emergency stop, and the responsive mobile PWA experience.
+| Document | Contents |
+| --- | --- |
+| [Architecture](documentation/architecture.md) | Layers, data flow, component contracts |
+| [Security Model](documentation/security.md) | Threat model, capability matrix, audit chain, honest limitations |
+| [Installation](documentation/installation.md) | Console, host, LAN mode, TLS, USB edition |
+| [User Guide](documentation/user-guide.md) | Daily operation walkthrough |
+| [INIT SEQUENCE](documentation/splash.md) | The cinematic boot: config, phases, keys |
+| [Changelog](CHANGELOG.md) | What shipped, what got fixed |
+| [Security Policy](SECURITY.md) | How to report vulnerabilities |
 
-Delivered as real code scaffolding and core modules, gated behind the Windows capture agent: the host shell (`host/`, `desktop/`), desktop streaming, and authorized input control. These components are complete at the interface and logic level but require the Windows capture agent on a live host to exercise end to end; they have not been validated in production conditions.
+## Roadmap
 
-Planned and scripted: the PyInstaller portable USB build (`packaging/`), which assembles the `TEKA_EYE_USB/` layout for manual launch from a USB drive. See `ROADMAP.md` for the milestone-by-milestone status.
+| Milestone | Status |
+| --- | --- |
+| **0.1 — Secure Core** (authn/authz, pairing, vault, sessions, audit, kill switch) | ✅ delivered & hardened |
+| **0.2 — Operational Stability** (operator console auth, real emergency stop, migrations, CI, release docs) | ✅ this release |
+| **0.3 — Remote Desktop** (consent-gated streaming, authorized input, per-frame authorization) | modules ready, network surface planned |
+| **1.0 — Public Release** (installer, portable edition, security review, release notes) | planned |
 
-## Security Stance
+Detailed milestones: [`ROADMAP.md`](ROADMAP.md).
 
-TEKA EYE is built on explicit consent and visible control: every client is paired with a code generated by the host operator and approved on the host; every session runs under a scoped permission profile; every action lands in the audit log; every active session is visibly indicated on the host screen; and an emergency stop cuts all access at once.
+## Contributing
 
-Non-goals, permanently:
-
-- **No keylogging.** TEKA EYE never records keystrokes outside an authorized, consented, visibly indicated input session.
-- **No covert capture.** Screen access requires a live consent step and shows an on-screen indicator while active.
-- **No stealth.** No hidden processes, no silent installation, no concealment from the machine owner.
-- **No cloud.** No internet relay, no telemetry, no third-party servers, no accounts.
+Security and correctness fixes are the highest-value contributions. Read [`CONTRIBUTING.md`](CONTRIBUTING.md), keep changes small, and never weaken a security control to make a test pass. Vulnerabilities go through [`SECURITY.md`](SECURITY.md) — never public issues.
 
 ## License
 
-MIT. See the license file in the repository root.
+[MIT](LICENSE) — © mohammad sadeghi. Use it on machines you own or are authorized to administer; the license grants no exemption from the law.
+
+<div align="center">
+
+`[ TEKA EYE · INIT SEQUENCE COMPLETE_ ]`
+
+</div>

@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  python:
+    name: Python host (compile + tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Byte-compile every module
+        run: python -m compileall -q security core host desktop shared network tools
+      - name: Run test suites
+        run: python -m pytest tests/ -q
+
+  console:
+    name: Control Center (types + lint + tests + build)
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: "file:./db/ci.db"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+      - name: Generate Prisma client
+        run: bunx prisma generate
+      - name: Apply migrations to a fresh database
+        run: bunx prisma migrate deploy
+      - name: Type check (errors fail the build)
+        run: bun run typecheck
+      - name: Lint
+        run: bun run lint
+      - name: Unit tests (vault sandbox security)
+        run: bun run test
+      - name: Production build
+        run: bun run build
+
+  audit:
+    name: Secret scanning
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -32,7 +32,7 @@ The rule is simple: **every cross-component payload is defined once, here, as a 
 When a payload changes:
 
 1. Update the Pydantic model in `shared/models.py`.
-2. Update the mirrored TypeScript type in `control-center/` in the same change.
+2. Update the mirrored TypeScript type in the repository root (Control Center) in the same change.
 3. Update or extend the pytest contract tests in `tests/` so both sides are pinned to the new shape.
 4. Note the change in the API contract table in `documentation/architecture.md` if the endpoint surface itself changed.
 

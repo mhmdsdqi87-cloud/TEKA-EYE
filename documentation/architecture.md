@@ -8,8 +8,8 @@ The system is organized into five layers. Each layer maps to concrete modules in
 
 | Layer | Responsibility | Concrete modules |
 | --- | --- | --- |
-| **Presentation** | User interfaces: the responsive PWA and the host desktop shell. | `control-center/` (Next.js app router pages, dashboard, monitor, file manager, device pairing, audit views); `desktop/` (PySide6 main window, dashboard widgets, dark/gold theme) |
-| **Application** | HTTP/API surface and orchestration: request handling, session lifecycle, routing between clients and core services. | `host/` (FastAPI local server, port 8787); `control-center/src/app/api/*` (local REST API under `/api/*`) |
+| **Presentation** | User interfaces: the responsive PWA and the host desktop shell. | the repository root (Control Center) (Next.js app router pages, dashboard, monitor, file manager, device pairing, audit views); `desktop/` (PySide6 main window, dashboard widgets, dark/gold theme) |
+| **Application** | HTTP/API surface and orchestration: request handling, session lifecycle, routing between clients and core services. | `host/` (FastAPI local server, port 8787); `the repository root (Control Center) src/app/api/*` (local REST API under `/api/*`) |
 | **Core** | Domain services that do the actual work on the host machine. | `core/system_monitor`, `core/desktop_capture`, `core/input_manager`, `core/file_manager`, `core/process_manager` |
 | **Communication** | Discovery and transport inside the LAN. | `network/` (UDP beacon discovery on port 47880, local signaling registry); REST and WebSocket channels between Control Center and host |
 | **Security** | Identity, authorization, and accountability. | `security/` (pairing codes, token auth, permission profiles, device registry, audit log, TLS helper via `security/encryption.py`) |
@@ -25,7 +25,7 @@ Shared contracts live in `shared/` (Pydantic schemas, mirrored by the Control Ce
 |   Second PC         |                    |                                |
 |                     |                    |  +--------------------------+  |
 |  Control Center PWA |                    |  |  Host (PySide6 shell)    |  |
-|  (control-center/)  |                    |  |  desktop/ main window    |  |
+|  (the repository root (Control Center) )  |                    |  |  desktop/ main window    |  |
 |  Next.js 16 + TS    |                    |  +-----------+--------------+  |
 |                     |                    |              |                 |
 |  - Dashboard        |   REST / WS        |  +-----------v--------------+  |
@@ -173,7 +173,7 @@ The host (`host/` + `core/`) separates the GUI from the API and the heavy work:
 
 | Store | Technology | Location | Contents |
 | --- | --- | --- | --- |
-| Device and session registry | Prisma + SQLite (`db/*.db`) | Control Center (`control-center/`, `db/`) | Devices, pairing state, session tokens (hashed), permission profiles |
+| Device and session registry | Prisma + SQLite (`db/*.db`) | Control Center (the repository root (Control Center), `db/`) | Devices, pairing state, session tokens (hashed), permission profiles |
 | Audit log | JSON-Lines (append-only) | Host data directory (`TEKA_EYE_USB/data` in the portable edition) | Timestamped events: pairing, approvals, revocations, session start/stop, file operations, process kills, emergency stop |
 
 The registry is the source of truth for "which devices may talk to which host." The audit log is append-only and intentionally human-readable; it is the evidence trail for everything else. Secrets (pairing codes in flight, session tokens) are never persisted in plaintext — tokens are stored as SHA-256 hashes — and audit entries never contain secrets, credentials, or file contents (see `documentation/security.md`).

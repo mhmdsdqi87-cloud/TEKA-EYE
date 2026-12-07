@@ -16,9 +16,26 @@ Seven milestones carry TEKA EYE from an empty repository to a portable, audited,
 | M2 | Hardware monitoring + live updates | `DELIVERED` |
 | M3 | Local API + WebSocket + secure pairing | `DELIVERED` |
 | M4 | Mobile PWA + device management + diagnostics | `DELIVERED` |
-| M5 | Desktop viewing + authorized input | `IN REPO (host-side)` |
+| M5 | Desktop viewing + authorized input | `IN REPO (host-side)` — consent-gated modules ready, network surface planned for 0.3 |
 | M6 | File + process management | `DELIVERED` |
-| M7 | Security audit + automated tests + portable packaging | Partially delivered — see below |
+| M7 | Security audit + automated tests + portable packaging | `DELIVERED` (v0.2 hardening) — see below |
+| H1 | **v0.2 Security hardening** — capability authorization, operator console auth, real kill switch, tamper-evident audit | `DELIVERED` (see CHANGELOG 0.2.0) |
+
+## H1 — v0.2 Security Hardening — `DELIVERED`
+
+An independent three-way audit (Python host, Control Center API, config/docs) found that the permission matrix was dead code, the Control Center API had zero authentication, the kill switch never contacted the host, and the documentation overclaimed. Everything below is implemented, tested and documented in `CHANGELOG.md`:
+
+- Capability-based authorization wired on every privileged host endpoint; client-supplied `profile` and `allow_protected` removed from the wire format.
+- Operator PIN authentication (scrypt, HttpOnly session cookie) on every privileged Control Center route; CSRF Origin guards on both components; Host-header guard on the host.
+- Emergency stop: host acknowledgement, pairing-code burn, 60-second reconnect lockout; the console reports host and local results separately.
+- Final revocation: token hash destroyed, live sessions killed, no resurrection via approval.
+- Hash-chained tamper-evident audit log with rotation, bounded reads, structured actor/operation/result fields, loud failures.
+- Vault hardening on both sides (realpath symlink-escape rejection, reserved names, exclusive-write uploads, early size rejection).
+- Session expiry (1 h, server-enforced), atomic single-use pairing claims, shared pairing alphabet.
+- Real `--generate-cert` TLS CLI; LAN discovery wired in LAN mode; production proxy config in `deploy/`.
+- CI (compile + pytest, typecheck + lint + bun tests + build, gitleaks), MIT LICENSE, SECURITY/CONTRIBUTING/CODE_OF_CONDUCT/CHANGELOG, `.env.example`, pinned dependencies, baselined Prisma migrations, documentation rewritten to match the code.
+
+**Acceptance criteria (met).** 34 host authorization/audit tests pass; 10 vault sandbox tests pass; `tsc --noEmit` clean with `ignoreBuildErrors` removed; documented claims re-verified against code (see `documentation/security.md` "Known Limitations" for what remains honestly incomplete).
 
 ---
 
@@ -26,7 +43,7 @@ Seven milestones carry TEKA EYE from an empty repository to a portable, audited,
 
 **Scope.** Project initialization for both components; the Control Center application shell (layout, navigation, routing); the dark/gold design system on deep black `#080808` with gold `#C9A34A`; the host desktop shell (PySide6 main window, dashboard widgets, dark/gold theme); the main dashboard view.
 
-**Delivered.** Control Center shell and dashboard are live in `control-center/`; the host shell and theme live in `desktop/` and `host/` as real code scaffolding.
+**Delivered.** Control Center shell and dashboard are live in the repository root (Control Center); the host shell and theme live in `desktop/` and `host/` as real code scaffolding.
 
 **Acceptance criteria.**
 
@@ -63,14 +80,14 @@ Seven milestones carry TEKA EYE from an empty repository to a portable, audited,
 
 ## M4 — Mobile PWA + Device Management + Diagnostics — `DELIVERED`
 
-**Scope.** Touch-first responsive PWA experience served by `control-center/` (portrait and landscape, manifest and icons under `control-center/public`); device registry management (list, approve, revoke); connection diagnostics.
+**Scope.** Touch-first responsive PWA experience served by the repository root (Control Center) (portrait and landscape, manifest and icons under `public (repo root)`); device registry management (list, approve, revoke); connection diagnostics.
 
 **Delivered.** The Control Center is fully usable from a phone browser on the same LAN; device management views cover pairing state, approval, and revocation; diagnostics surface host reachability and API health.
 
 **Acceptance criteria.**
 
 - All primary flows (dashboard, monitor, files, processes, pairing) complete on a phone-sized viewport.
-- PWA manifest and icons serve under `control-center/public`; installable on Android and iOS home screens.
+- PWA manifest and icons serve under `public (repo root)`; installable on Android and iOS home screens.
 - Devices can be listed, approved, and revoked from the PWA.
 - Diagnostics report whether the host API is reachable and why a connection failed when it is not.
 

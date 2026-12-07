@@ -63,7 +63,7 @@ exe = EXE(
     upx=False,
     console=False,
     disable_windowed_traceback=False,
-    icon=None,
+    icon=os.path.join(ASSETS_DIR, "teka_eye_logo.png") if os.path.isdir(ASSETS_DIR) else None,
 )
 
 coll = COLLECT(

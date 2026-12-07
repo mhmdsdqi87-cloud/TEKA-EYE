@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="220" viewBox="0 0 860 220" role="img" aria-label="TEKA EYE INIT SEQUENCE banner">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#8A7434">
+        <animate attributeName="stop-color" values="#8A7434;#C9A34A;#E8D9B0;#C9A34A;#8A7434" dur="6s" repeatCount="indefinite"/>
+      </stop>
+      <stop offset="50%" stop-color="#C9A34A">
+        <animate attributeName="stop-color" values="#C9A34A;#E8D9B0;#C9A34A;#8A7434;#C9A34A" dur="6s" repeatCount="indefinite"/>
+      </stop>
+      <stop offset="100%" stop-color="#8A7434">
+        <animate attributeName="stop-color" values="#8A7434;#E8D9B0;#C9A34A;#E8D9B0;#8A7434" dur="6s" repeatCount="indefinite"/>
+      </stop>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="42%" r="60%">
+      <stop offset="0%" stop-color="#C9A34A" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#C9A34A" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#12160f" stroke-width="1"/>
+    </pattern>
+    <clipPath id="frame">
+      <rect x="1" y="1" width="858" height="218" rx="14"/>
+    </clipPath>
+  </defs>
+  <rect x="1" y="1" width="858" height="218" rx="14" fill="#080808"/>
+  <g clip-path="url(#frame)">
+    <rect width="858" height="218" fill="url(#grid)"/>
+    <rect width="858" height="218" fill="url(#glow)"/>
+    <g font-family="monospace" font-size="11" fill="#00FF66" opacity="0.5">
+      <text x="30" y="40" opacity="0.55">01</text>
+      <text x="30" y="58" opacity="0.3">10</text>
+      <text x="80" y="180" opacity="0.4">&#65398;&#65401;&#65394;</text>
+      <text x="120" y="60" opacity="0.25">0110</text>
+      <text x="180" y="200" opacity="0.35">&#931;&#926;</text>
+      <text x="700" y="48" opacity="0.4">110</text>
+      <text x="750" y="120" opacity="0.3">&#65400;&#65407;&#65396;</text>
+      <text x="800" y="190" opacity="0.45">01</text>
+      <text x="640" y="200" opacity="0.3">&#931;01</text>
+      <text x="60" y="120" opacity="0.2">01001</text>
+      <animateTransform attributeName="transform" type="translate" values="0 -30; 0 240" dur="9s" repeatCount="indefinite"/>
+    </g>
+    <g transform="translate(430,96)">
+      <circle r="58" fill="none" stroke="url(#gold)" stroke-width="1.6" stroke-dasharray="4 7" opacity="0.9">
+        <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="24s" repeatCount="indefinite"/>
+      </circle>
+      <circle r="44" fill="none" stroke="#C9A34A" stroke-width="2" opacity="0.85"/>
+      <g stroke="#C9A34A" stroke-width="3" opacity="0.85">
+        <animateTransform attributeName="transform" type="rotate" from="360" to="0" dur="16s" repeatCount="indefinite"/>
+        <line x1="0" y1="-40" x2="0" y2="-26"/>
+        <line x1="34.6" y1="-20" x2="22.7" y2="-13"/>
+        <line x1="34.6" y1="20" x2="22.7" y2="13"/>
+        <line x1="0" y1="40" x2="0" y2="26"/>
+        <line x1="-34.6" y1="20" x2="-22.7" y2="13"/>
+        <line x1="-34.6" y1="-20" x2="-22.7" y2="-13"/>
+      </g>
+      <circle r="18" fill="#050505" stroke="#C9A34A" stroke-width="1.4"/>
+      <circle r="5" fill="#C9A34A">
+        <animate attributeName="r" values="4;6;4" dur="3s" repeatCount="indefinite"/>
+      </circle>
+      <g opacity="0.8">
+        <line x1="-46" y1="0" x2="46" y2="0" stroke="#00FF66" stroke-width="1.4">
+          <animate attributeName="y1" values="-34;-34;34;34;-34" dur="5s" repeatCount="indefinite"/>
+          <animate attributeName="y2" values="-34;-34;34;34;-34" dur="5s" repeatCount="indefinite"/>
+        </line>
+        <animate attributeName="opacity" values="0.85;0.85;0.2;0.85;0.85" dur="5s" repeatCount="indefinite"/>
+      </g>
+    </g>
+    <text x="430" y="172" text-anchor="middle" font-family="monospace" font-size="30" font-weight="bold" letter-spacing="10" fill="url(#gold)">TEKA EYE</text>
+    <text x="430" y="196" text-anchor="middle" font-family="monospace" font-size="11" letter-spacing="4" fill="#00FF66" opacity="0.9">INIT SEQUENCE COMPLETE<tspan>_</tspan>
+      <animate attributeName="opacity" values="0.9;0.4;0.9" dur="2s" repeatCount="indefinite"/>
+    </text>
+    <g stroke="#C9A34A" stroke-width="2" fill="none" opacity="0.8">
+      <path d="M 24 34 L 24 16 L 46 16"/>
+      <path d="M 814 16 L 836 16 L 836 34"/>
+      <path d="M 836 186 L 836 204 L 814 204"/>
+      <path d="M 46 204 L 24 204 L 24 186"/>
+    </g>
+    <text x="34" y="30" font-family="monospace" font-size="9" fill="#5a5a5a">SECURE LOCAL CONSOLE</text>
+    <text x="826" y="30" text-anchor="end" font-family="monospace" font-size="9" fill="#5a5a5a">v0.2.0</text>
+    <text x="34" y="198" font-family="monospace" font-size="9" fill="#5a5a5a">OFFLINE-FIRST &#183; LAN-ONLY</text>
+    <text x="826" y="198" text-anchor="end" font-family="monospace" font-size="9" fill="#5a5a5a">CONSENT GATED</text>
+  </g>
+  <rect x="1" y="1" width="858" height="218" rx="14" fill="none" stroke="#2a2a2a" stroke-width="1"/>
+</svg>

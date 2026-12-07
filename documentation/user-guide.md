@@ -7,7 +7,7 @@ Task-oriented instructions for daily use. Setup steps live in `documentation/ins
 **Control Center.** Start the dev server (or your deployed instance) and open the PWA:
 
 ```bash
-cd control-center
+cd <repo-root>   # the Next.js app lives at the repository root
 bun run dev        # http://localhost:3000
 ```
 
