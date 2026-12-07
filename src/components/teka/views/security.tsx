@@ -47,32 +47,32 @@ const POSTURE: { icon: React.ComponentType<{ className?: string }>; title: strin
   {
     icon: KeyRound,
     title: "Device pairing",
-    detail: "One-time TEKA codes, 10-minute expiry, single use — host approval mandatory",
+    detail: "One-time TEKA codes, 10-minute expiry, atomically burned on claim — host approval mandatory",
   },
   {
     icon: Lock,
     title: "Session tokens",
-    detail: "256-bit tokens, stored only as SHA-256 hashes, constant-time verification",
+    detail: "256-bit tokens, stored only as SHA-256 hashes, constant-time verification, 1-hour session expiry",
   },
   {
     icon: Gauge,
     title: "Rate limiting",
-    detail: "Fixed-window limits on every endpoint — abuse returns 429 immediately",
+    detail: "Fixed-window limits on every sensitive endpoint — spoofed forwarding headers buy nothing",
   },
   {
     icon: FolderLock,
     title: "File vault sandbox",
-    detail: "Access restricted to approved roots; traversal attempts rejected and audited",
+    detail: "Realpath containment (symlink escapes rejected), reserved-name guard, exclusive-write uploads",
   },
   {
     icon: ShieldCheck,
     title: "Protected processes",
-    detail: "Critical OS components and the control center itself cannot be terminated",
+    detail: "A server-owned protected list refuses termination — the request body carries no override",
   },
   {
     icon: Eye,
     title: "Visible sessions only",
-    detail: "Hidden or covert remote access is structurally impossible — every session shows here",
+    detail: "Every session is listed live below; capture and input re-validate the session on every frame and event",
   },
 ];
 
@@ -120,17 +120,29 @@ export function SecurityView() {
   const emergencyStop = async () => {
     setStopping(true);
     try {
-      const res = await apiPost<{ endedSessions: number; devicesOffline: number }>(
-        "/api/security/emergency-stop"
+      const res = await apiPost<{
+        ok: boolean;
+        host: Record<string, unknown> | { error: string };
+        local: { endedSessions: number; devicesOffline: number; pairingCodesBurned: number };
+      }>("/api/security/emergency-stop");
+      const local = res.local;
+      const hostPart = res.ok
+        ? `Host acknowledged: ${String((res.host as Record<string, unknown>).stopped_sessions)} host session(s) terminated`
+        : "Host NOT confirmed";
+      toast[res.ok ? "error" : "warning"](
+        res.ok ? "Emergency disconnect acknowledged by host" : "LOCAL teardown applied — host not confirmed",
+        {
+          description: `${hostPart}. Console: ${local.endedSessions} session(s) ended, ${local.pairingCodesBurned} pairing code(s) burned, ${local.devicesOffline} device(s) offline. Logged as CRITICAL.`,
+        }
       );
-      toast.error("Emergency disconnect executed", {
-        description: `${res.endedSessions} session(s) ended — ${res.devicesOffline} device(s) offline. Logged as CRITICAL.`,
-      });
       broadcastRefresh();
     } catch (e) {
-      toast.error("Emergency stop failed", {
-        description: e instanceof Error ? e.message : "Request failed",
+      toast.warning("Local teardown applied — host not confirmed", {
+        description: `The Control Center could not get a host acknowledgement (${
+          e instanceof Error ? e.message : "request failed"
+        }). Console-side sessions were still ended and the CRITICAL event audited. Is the Python host running?`,
       });
+      broadcastRefresh();
     } finally {
       setStopping(false);
     }
@@ -160,8 +172,9 @@ export function SecurityView() {
             Emergency disconnect
           </div>
           <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-            Instantly terminates every active remote session, sets all devices offline
-            and writes a CRITICAL audit event. Use this if anything looks wrong.
+            Ends every active console session, marks devices offline, burns unconsumed pairing
+            codes and asks the Python host to run its kill switch (its acknowledgement is
+            reported in the result). Use this if anything looks wrong.
           </p>
           <AlertDialog>
             <AlertDialogTrigger asChild>
@@ -176,9 +189,9 @@ export function SecurityView() {
               <AlertDialogHeader>
                 <AlertDialogTitle>Terminate all remote sessions?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  This immediately ends every active session and marks all devices
-                  offline. Paired devices keep their registration but must be
-                  reconnected by you. The action is logged as CRITICAL.
+                  This ends every active console session, burns unconsumed pairing codes and
+                  forwards the kill switch to the Python host — the result will tell you
+                  whether the host acknowledged. The action is logged as CRITICAL.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -251,7 +264,9 @@ export function SecurityView() {
               <div className="flex items-center gap-2">
                 <Icon className="h-4 w-4 text-[#C9A34A]" />
                 <span className="text-sm font-medium text-foreground">{title}</span>
-                <StatusDot tone="ok" className="ml-auto" />
+                <span className="ml-auto rounded-full border border-[#C9A34A33] bg-[#C9A34A0D] px-2 py-0.5 text-[9px] font-medium tracking-[0.15em] text-[#C9A34A]">
+                  BY DESIGN
+                </span>
               </div>
               <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
                 {detail}
@@ -260,10 +275,11 @@ export function SecurityView() {
           ))}
         </div>
         <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground/80">
-          Transport note: TLS is enforced by the Windows host agent deployment
-          (self-signed LAN certificate). This browser preview serves the control center
-          over plain HTTP inside the local sandbox. TEKA EYE never implements
-          keylogging, covert capture or concealed access — see documentation/security.md.
+          These are enforced design properties (server-side code + test suites), not live probes.
+          Transport note: TLS is opt-in on the host (TEKA_EYE_TLS_CERT/KEY) and at the hardened
+          proxy (deploy/caddy.production); the loopback default keeps the plaintext surface local.
+          TEKA EYE never implements keylogging, covert capture or concealed access — see
+          documentation/security.md for the claim-by-claim audit.
         </p>
       </Card>
 
@@ -337,6 +353,16 @@ export function SecurityView() {
                 <span className="font-mono text-[10px] tracking-wider text-muted-foreground">
                   {e.category}
                 </span>
+                {e.result === "denied" && (
+                  <span className="rounded-full border border-[#D9534F55] bg-[#D9534F0D] px-2 py-0.5 text-[9px] font-semibold tracking-wider text-[#D9534F]">
+                    DENIED
+                  </span>
+                )}
+                {e.actor && (
+                  <span className="rounded-full border border-border bg-white/[0.03] px-2 py-0.5 font-mono text-[10px] text-muted-foreground">
+                    {e.actor}
+                  </span>
+                )}
                 <span className="min-w-0 flex-1 text-xs leading-snug text-foreground/90">
                   {e.message}
                 </span>

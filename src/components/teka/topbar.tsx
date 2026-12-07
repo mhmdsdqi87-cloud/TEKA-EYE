@@ -36,17 +36,27 @@ export function Topbar() {
   const emergencyStop = async () => {
     setStopping(true);
     try {
-      const res = await apiPost<{ endedSessions: number; devicesOffline: number }>(
-        "/api/security/emergency-stop"
+      const res = await apiPost<{
+        ok: boolean;
+        host: Record<string, unknown> | { error: string };
+        local: { endedSessions: number; devicesOffline: number; pairingCodesBurned: number };
+      }>("/api/security/emergency-stop");
+      const local = res.local;
+      const hostPart = res.ok
+        ? `Host acknowledged: ${String((res.host as Record<string, unknown>).stopped_sessions)} host session(s) terminated`
+        : "Host NOT confirmed";
+      toast[res.ok ? "error" : "warning"](
+        res.ok ? "Emergency disconnect acknowledged by host" : "LOCAL teardown applied — host not confirmed",
+        {
+          description: `${hostPart}. Console: ${local.endedSessions} session(s) ended, ${local.pairingCodesBurned} pairing code(s) burned, ${local.devicesOffline} device(s) offline. Logged as CRITICAL.`,
+        }
       );
-      toast.error("Emergency disconnect executed", {
-        description: `${res.endedSessions} session(s) ended — ${res.devicesOffline} device(s) offline. Logged as CRITICAL.`,
-      });
       broadcastRefresh();
     } catch (e) {
-      toast.error("Emergency stop failed", {
-        description: e instanceof Error ? e.message : "Request failed",
+      toast.warning("Local teardown applied — host not confirmed", {
+        description: `No host acknowledgement (${e instanceof Error ? e.message : "request failed"}). Console-side sessions were ended and the CRITICAL event audited. Is the Python host running?`,
       });
+      broadcastRefresh();
     } finally {
       setStopping(false);
     }
