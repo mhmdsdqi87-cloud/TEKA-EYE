@@ -205,8 +205,128 @@
 .teka-about-rise {
   animation: teka-about-rise 0.55s cubic-bezier(0.2, 0.7, 0.3, 1) both;
 }
+
+/* About flagship animations */
+@keyframes teka-scan-y {
+  0% {
+    top: -18%;
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  100% {
+    top: 110%;
+    opacity: 0;
+  }
+}
+.teka-scan-y {
+  animation: teka-scan-y 3.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+@keyframes teka-ticker-x {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+.teka-ticker-x {
+  animation: teka-ticker-x 26s linear infinite;
+}
+.teka-ticker-x:hover {
+  animation-play-state: paused;
+}
+
+@keyframes teka-border-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.teka-gold-frame {
+  position: relative;
+  overflow: hidden;
+}
+.teka-gold-frame::before {
+  content: "";
+  position: absolute;
+  inset: -150%;
+  z-index: 0;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 250deg,
+    #c9a34a66 300deg,
+    #c9a34a 330deg,
+    transparent 360deg
+  );
+  animation: teka-border-spin 5s linear infinite;
+  pointer-events: none;
+}
+.teka-gold-frame::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: 1;
+  border-radius: inherit;
+  background: #0a0a0a;
+  pointer-events: none;
+}
+
+@keyframes teka-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+.teka-blink {
+  animation: teka-blink 1.1s steps(1) infinite;
+}
+
+@keyframes teka-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+.teka-float {
+  animation: teka-float 5s ease-in-out infinite;
+}
+
+@keyframes teka-glow-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.75;
+    transform: scale(1.06);
+  }
+}
+.teka-glow-pulse {
+  animation: teka-glow-pulse 3.5s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .teka-about-rise {
+  .teka-about-rise,
+  .teka-scan-y,
+  .teka-ticker-x,
+  .teka-gold-frame::before,
+  .teka-blink,
+  .teka-float,
+  .teka-glow-pulse {
     animation: none;
   }
 }
