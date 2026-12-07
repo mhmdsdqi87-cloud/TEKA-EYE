@@ -1,20 +1,27 @@
 # TEKA EYE host dependencies (Python 3.12+)
 #
+# Exact pins for dependencies exercised by the automated test suite.
+# Ranges (bounded majors) for the GUI/capture stack that only runs on a
+# real Windows desktop: the major-version bound prevents untested Qt
+# API breaks, while patch/minor updates stay available.
+
 # Core runtime
-pydantic>=2.7
-fastapi>=0.111
-uvicorn[standard]>=0.30
-websockets>=12
-psutil>=5.9
-PySide6>=6.7
-cryptography>=42
-mss>=9
-python-dotenv>=1
+pydantic==2.12.5
+fastapi==0.128.0
+uvicorn[standard]==0.44.0
+websockets>=12,<17
+psutil==7.2.2
+python-dotenv==1.2.2
+cryptography==44.0.3
+
+# Windows desktop + consent-gated capture (range-pinned: see note above)
+PySide6>=6.7,<7
+mss>=9,<10
 
 # Testing
-pytest>=8
-httpx>=0.27
+pytest==9.0.2
+httpx==0.28.1
 
 # Packaging (optional): uncomment to build the Windows bundle with
 # packaging/build_windows.bat. Not required to run the host itself.
-# pyinstaller>=6
+# pyinstaller>=6,<7
