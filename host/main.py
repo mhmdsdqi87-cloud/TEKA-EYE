@@ -40,7 +40,7 @@ from host.configuration import HostSettings, get_settings
 from host.server import emergency_stop_all
 
 PRODUCT_NAME = "TEKA EYE"
-PRODUCT_VERSION = "0.2.0"
+PRODUCT_VERSION = "0.3.0"
 SERVER_STARTUP_TIMEOUT_SECONDS = 10.0
 
 log = logging.getLogger(__name__)

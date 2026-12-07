@@ -77,7 +77,77 @@ class AuditLog:
             self._path.parent.mkdir(parents=True, exist_ok=True)
         except OSError:
             pass
+        self._repair_incomplete_tail()
         self._last_hash = self._read_last_hash_locked()
+
+    def _repair_incomplete_tail(self) -> None:
+        """Repair a crash-truncated final line at boot (never silent).
+
+        A process crash or power loss mid-append can leave an
+        unterminated partial line at the end of the file. Left in place,
+        that partial line would poison chain verification forever: once
+        new entries were appended after it, the broken line would no
+        longer be the file tail and strict verification would fail on
+        every later check. At startup the tail is therefore repaired:
+
+        * a line that parses as a complete chain entry was written
+          atomically and only lost its newline — it is committed by
+          appending the terminator;
+        * anything else (partial JSON, garbage) was never a committed
+          record — it carries no valid hash — and is truncated away.
+
+        Both outcomes are announced on stderr so the repair is never
+        silent. Well-terminated tampered content is NEVER touched: only
+        an unterminated final line qualifies, so injected/replaced
+        records still break verification exactly as before.
+        """
+        try:
+            if not self._path.exists():
+                return
+            size = self._path.stat().st_size
+            if size == 0:
+                return
+            with open(self._path, "rb") as handle:
+                handle.seek(size - 1)
+                if handle.read(1) == b"\n":
+                    return  # every line terminated; nothing to repair
+            start = max(0, size - 4096)
+            with open(self._path, "rb") as handle:
+                handle.seek(start)
+                chunk = handle.read()
+            cut = chunk.rfind(b"\n")
+            tail_offset = start + cut + 1 if cut >= 0 else 0
+            tail = chunk[cut + 1 :] if cut >= 0 else chunk
+            try:
+                entry = json.loads(tail.decode("utf-8", errors="replace"))
+                complete_record = isinstance(entry, dict) and isinstance(
+                    entry.get("entry_hash"), str
+                )
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                complete_record = False
+            if complete_record:
+                # The record reached the disk intact and merely lost its
+                # terminator in the crash window: commit it, do not erase.
+                with open(self._path, "ab") as handle:
+                    handle.write(b"\n")
+                print(
+                    "[AUDIT] INFO: recovered a complete but unterminated audit "
+                    "record after a crash; newline terminator restored",
+                    file=sys.stderr,
+                )
+            else:
+                with open(self._path, "r+b") as handle:
+                    handle.truncate(tail_offset)
+                print(
+                    "[AUDIT] WARNING: repaired an incomplete audit tail left by a "
+                    f"crash ({size - tail_offset} byte(s) of unterminated data "
+                    "discarded); the chain resumes at the last committed record",
+                    file=sys.stderr,
+                )
+        except OSError:
+            # An unreadable/unwritable file must not crash the host at
+            # boot; whatever is wrong stays visible to verify_chain().
+            pass
 
     # ------------------------------------------------------------ writing
 

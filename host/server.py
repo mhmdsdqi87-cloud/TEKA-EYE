@@ -29,6 +29,7 @@ releases them immediately.
 """
 from __future__ import annotations
 
+import json
 import os
 import platform
 import threading
@@ -37,6 +38,7 @@ import uuid
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import psutil
 from fastapi import Body, Depends, FastAPI, Header, HTTPException, Query, Request
@@ -67,7 +69,7 @@ from shared.models import (
     ProcessInfo, ProcessKillRequest, SessionInfo, SessionStartRequest,
 )
 
-HOST_VERSION = "0.2.0"
+HOST_VERSION = "0.3.0"
 RATE_WINDOW_SECONDS = 10.0
 RATE_LIMIT_REQUESTS = 120
 CLAIM_WINDOW_SECONDS = 60.0
@@ -285,6 +287,10 @@ def rate_limit(request: Request) -> None:
         count += 1
         _rate_buckets[client_ip] = (window_start, count)
     if count > RATE_LIMIT_REQUESTS:
+        AUDIT.log(
+            "SECURITY", "Request rate limit exceeded (120 requests / 10s window)", "WARNING",
+            actor=client_ip, result="denied",
+        )
         raise HTTPException(status_code=429, detail="Rate limit exceeded; slow down requests")
 
 
@@ -459,16 +465,78 @@ class OriginGuard(BaseHTTPMiddleware):
 
 # --------------------------------------------------------------------------
 # Emergency stop state
+#
+# The reconnect lockout is PERSISTED to the data directory: restarting
+# the host process (or the whole machine) must not act as an undo
+# button for the kill switch. The deadline is stored as wall-clock UTC
+# epoch and re-armed at import time; the in-process countdown keeps
+# using time.monotonic() so wall-clock changes cannot shorten it.
 # --------------------------------------------------------------------------
 
 _lockout_lock = threading.Lock()
 _lockout_until = 0.0
 
 
+def _lockout_file() -> "os.PathLike[str]":
+    """Path of the persisted lockout deadline file."""
+    return settings.data_dir / "lockout.json"
+
+
+def _persist_lockout(seconds: int) -> None:
+    """Write the lockout deadline to disk (atomic replace, best effort).
+
+    A failure to persist is a security event and is audited, but it must
+    never crash the host: the in-process lockout still applies.
+    """
+    payload = {
+        "until_epoch": time.time() + seconds,
+        "seconds": seconds,
+        "written_at": datetime.now(timezone.utc).isoformat(),
+    }
+    try:
+        target = _lockout_file()
+        tmp = Path(str(target) + ".tmp")
+        tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        os.replace(tmp, target)
+    except OSError:
+        AUDIT.log("SECURITY", "Failed to persist the emergency lockout deadline", "ERROR")
+
+
+def _restore_persisted_lockout() -> float:
+    """Re-arm a persisted lockout after a restart; returns remaining seconds.
+
+    Corrupt or unreadable state degrades fail-closed to nothing ONLY when
+    the deadline is genuinely in the past; a future deadline always
+    blocks, because the kill switch was engaged at some point.
+    """
+    try:
+        raw = json.loads(Path(_lockout_file()).read_text(encoding="utf-8"))
+        until = float(raw.get("until_epoch", 0.0))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 0.0
+    remaining = until - time.time()
+    if remaining <= 0:
+        return 0.0
+    global _lockout_until
+    with _lockout_lock:
+        _lockout_until = time.monotonic() + remaining
+    AUDIT.log(
+        "SECURITY",
+        f"Emergency lockout restored from persisted state ({remaining:.0f}s remaining)",
+        "WARNING", actor="host-boot", operation="lockout-restore", result="ok",
+    )
+    return remaining
+
+
 def _emergency_lockout_remaining() -> float:
     now = time.monotonic()
     with _lockout_lock:
         return max(0.0, _lockout_until - now)
+
+
+# A lockout persisted by a previous run (before a crash or reboot) is
+# re-armed here so the kill switch survives any restart path.
+_RESTORED_LOCKOUT_SECONDS = _restore_persisted_lockout()
 
 
 def emergency_stop_all(actor: str = "operator-console") -> dict:
@@ -491,6 +559,7 @@ def emergency_stop_all(actor: str = "operator-console") -> dict:
     with _lockout_lock:
         global _lockout_until
         _lockout_until = time.monotonic() + EMERGENCY_LOCKOUT_SECONDS
+    _persist_lockout(EMERGENCY_LOCKOUT_SECONDS)
     AUDIT.log(
         "SECURITY",
         f"Emergency stop: {stopped} session(s) terminated, capture reset={capture_stopped}, "

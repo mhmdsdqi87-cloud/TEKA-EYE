@@ -1,0 +1,440 @@
+{
+  "generated_at": "2026-12-07T12:35:05.045855+00:00",
+  "platform": "Linux 5.10.134-013.15.kangaroo.al8.x86_64",
+  "host_version": "0.3.0",
+  "verdict": "PASS",
+  "totals": {
+    "passed": 59,
+    "failed": 0,
+    "skipped": 0,
+    "total": 59
+  },
+  "scenarios": [
+    {
+      "id": "V1",
+      "title": "Restart recovery \u2014 the host must come back exactly as it left",
+      "started_at": "2026-12-07T12:34:15.347716+00:00",
+      "finished_at": "2026-12-07T12:34:20.035088+00:00",
+      "passed": 17,
+      "failed": 0,
+      "skipped": 0,
+      "total": 17,
+      "verdict": "PASS",
+      "notes": [],
+      "checks": [
+        {
+          "name": "V1::first-boot",
+          "status": "PASS",
+          "detail": "api up on http://127.0.0.1:8791",
+          "evidence": {}
+        },
+        {
+          "name": "V1::state-created",
+          "status": "PASS",
+          "detail": "survivor=dev-105eddd9\u2026 revoked-candidate=dev-4550ffc1\u2026",
+          "evidence": {}
+        },
+        {
+          "name": "V1::session-active-before-crash",
+          "status": "PASS",
+          "detail": "HTTP 200",
+          "evidence": {}
+        },
+        {
+          "name": "V1::chain-valid-before-crash",
+          "status": "PASS",
+          "detail": "checked=9",
+          "evidence": {}
+        },
+        {
+          "name": "V1::crash-simulated",
+          "status": "PASS",
+          "detail": "SIGKILL delivered and reaped",
+          "evidence": {}
+        },
+        {
+          "name": "V1::registry-survives-crash",
+          "status": "PASS",
+          "detail": "2 device record(s) intact on disk",
+          "evidence": {}
+        },
+        {
+          "name": "V1::restart-boot",
+          "status": "PASS",
+          "detail": "host restarted on the same data directory",
+          "evidence": {}
+        },
+        {
+          "name": "V1::credential-survives-restart",
+          "status": "PASS",
+          "detail": "HTTP 200 with the pre-crash device token",
+          "evidence": {}
+        },
+        {
+          "name": "V1::sessions-cleared-after-crash",
+          "status": "PASS",
+          "detail": "0 live session(s) (memory-only, no ghosts)",
+          "evidence": {}
+        },
+        {
+          "name": "V1::chain-survives-restart",
+          "status": "PASS",
+          "detail": "checked=11 (pre-crash: 9)",
+          "evidence": {}
+        },
+        {
+          "name": "V1::chain-continues-after-restart",
+          "status": "PASS",
+          "detail": "new denial audited; checked=12",
+          "evidence": {}
+        },
+        {
+          "name": "V1::viewer-revoked",
+          "status": "PASS",
+          "detail": "HTTP 200",
+          "evidence": {}
+        },
+        {
+          "name": "V1::revocation-survives-restart",
+          "status": "PASS",
+          "detail": "HTTP 401 with the revoked device token",
+          "evidence": {}
+        },
+        {
+          "name": "V1::revoked-cannot-resurrect",
+          "status": "PASS",
+          "detail": "HTTP 409 (state machine enforced across restarts)",
+          "evidence": {}
+        },
+        {
+          "name": "V1::kill-switch-fires",
+          "status": "PASS",
+          "detail": "HTTP 200",
+          "evidence": {}
+        },
+        {
+          "name": "V1::lockout-persisted-to-disk",
+          "status": "PASS",
+          "detail": "lockout deadline written to the data directory",
+          "evidence": {}
+        },
+        {
+          "name": "V1::lockout-survives-restart",
+          "status": "PASS",
+          "detail": "HTTP 503 \u2014 restart cannot undo the kill switch",
+          "evidence": {}
+        }
+      ]
+    },
+    {
+      "id": "V2",
+      "title": "Audit integrity after sudden termination (crash, power loss, tamper, sink failure)",
+      "started_at": "2026-12-07T12:34:20.035191+00:00",
+      "finished_at": "2026-12-07T12:34:33.901451+00:00",
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0,
+      "total": 10,
+      "verdict": "PASS",
+      "notes": [
+        "power-loss simulated: last audit line truncated mid-write at file level"
+      ],
+      "checks": [
+        {
+          "name": "V2::crash-mid-write",
+          "status": "PASS",
+          "detail": "103 audited requests in flight, SIGKILL delivered, 105 chain line(s) on disk",
+          "evidence": {}
+        },
+        {
+          "name": "V2::crash-does-not-corrupt-chain",
+          "status": "PASS",
+          "detail": "valid=True checked=107 incomplete_tail=0",
+          "evidence": {}
+        },
+        {
+          "name": "V2::chain-accepts-new-entries",
+          "status": "PASS",
+          "detail": "checked=108",
+          "evidence": {}
+        },
+        {
+          "name": "V2::truncated-tail-repaired",
+          "status": "PASS",
+          "detail": "valid=True incomplete_tail=0",
+          "evidence": {}
+        },
+        {
+          "name": "V2::append-after-repair-keeps-chain-valid",
+          "status": "PASS",
+          "detail": "checked=112 \u2014 the truncated tail no longer poisons the file",
+          "evidence": {}
+        },
+        {
+          "name": "V2::tamper-still-detected",
+          "status": "PASS",
+          "detail": "valid=False \u2014 injected content still breaks the chain",
+          "evidence": {}
+        },
+        {
+          "name": "V2::clean-after-restore",
+          "status": "PASS",
+          "detail": "valid=True",
+          "evidence": {}
+        },
+        {
+          "name": "V2::failed-write-never-crashes-host",
+          "status": "PASS",
+          "detail": "GET /api/host -> HTTP 200 with the audit sink broken",
+          "evidence": {}
+        },
+        {
+          "name": "V2::failed-write-never-silent",
+          "status": "PASS",
+          "detail": "dropped_writes=3 valid=False \u2014 the failure is surfaced, not hidden",
+          "evidence": {}
+        },
+        {
+          "name": "V2::recovered-after-sink-failure",
+          "status": "PASS",
+          "detail": "valid=True checked=118",
+          "evidence": {}
+        }
+      ]
+    },
+    {
+      "id": "V3",
+      "title": "TLS transport and certificate validation on the live host",
+      "started_at": "2026-12-07T12:34:33.901569+00:00",
+      "finished_at": "2026-12-07T12:34:35.737758+00:00",
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0,
+      "total": 11,
+      "verdict": "PASS",
+      "notes": [],
+      "checks": [
+        {
+          "name": "V3::cert-generated",
+          "status": "PASS",
+          "detail": "teka-eye-cert.pem + teka-eye-key.pem written",
+          "evidence": {}
+        },
+        {
+          "name": "V3::private-key-mode-0600",
+          "status": "PASS",
+          "detail": "key mode 0o600",
+          "evidence": {}
+        },
+        {
+          "name": "V3::https-boot",
+          "status": "PASS",
+          "detail": "host serving on https://127.0.0.1:8793",
+          "evidence": {}
+        },
+        {
+          "name": "V3::https-reachable-auth-enforced",
+          "status": "PASS",
+          "detail": "HTTP 401 \u2014 TLS is transport security, not an auth bypass",
+          "evidence": {}
+        },
+        {
+          "name": "V3::authenticated-over-tls",
+          "status": "PASS",
+          "detail": "HTTP 200 with the local IPC credential over TLS",
+          "evidence": {}
+        },
+        {
+          "name": "V3::tls11-refused",
+          "status": "PASS",
+          "detail": "handshake refused (ConnectError)",
+          "evidence": {}
+        },
+        {
+          "name": "V3::plaintext-refused",
+          "status": "PASS",
+          "detail": "no plaintext service (RemoteProtocolError)",
+          "evidence": {}
+        },
+        {
+          "name": "V3::wrong-hostname-rejected",
+          "status": "PASS",
+          "detail": "hostname mismatch refused (SSLCertVerificationError)",
+          "evidence": {}
+        },
+        {
+          "name": "V3::untrusted-cert-rejected",
+          "status": "PASS",
+          "detail": "foreign cert refused (SSLCertVerificationError)",
+          "evidence": {}
+        },
+        {
+          "name": "V3::cert-metadata-sane",
+          "status": "PASS",
+          "detail": "CN=teka-eye.local SAN=['teka-eye.local'] validity=826d",
+          "evidence": {}
+        },
+        {
+          "name": "V3::mismatched-key-refuses-boot",
+          "status": "PASS",
+          "detail": "process exited instead of serving plaintext",
+          "evidence": {}
+        }
+      ]
+    },
+    {
+      "id": "V4",
+      "title": "Emergency stop and revocation under error conditions",
+      "started_at": "2026-12-07T12:34:35.737825+00:00",
+      "finished_at": "2026-12-07T12:34:44.873388+00:00",
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0,
+      "total": 11,
+      "verdict": "PASS",
+      "notes": [],
+      "checks": [
+        {
+          "name": "V4::live-session-before-stop",
+          "status": "PASS",
+          "detail": "HTTP 200",
+          "evidence": {}
+        },
+        {
+          "name": "V4::kill-switch-verified",
+          "status": "PASS",
+          "detail": "HTTP 200 stopped_sessions=1",
+          "evidence": {}
+        },
+        {
+          "name": "V4::host-sessions-terminated",
+          "status": "PASS",
+          "detail": "0 live session(s) remain on the host",
+          "evidence": {}
+        },
+        {
+          "name": "V4::host-down-reported-honestly",
+          "status": "PASS",
+          "detail": "HTTP 502 ok=False host.error=HOST_UNREACHABLE (0.0s)",
+          "evidence": {}
+        },
+        {
+          "name": "V4::local-teardown-still-applied",
+          "status": "PASS",
+          "detail": "local={'endedSessions': 0, 'pairingCodesBurned': 0}",
+          "evidence": {}
+        },
+        {
+          "name": "V4::hung-host-times-out",
+          "status": "PASS",
+          "detail": "HTTP 502 after 5.0s (host.error=HOST_UNREACHABLE)",
+          "evidence": {}
+        },
+        {
+          "name": "V4::console-audit-honest-failure",
+          "status": "PASS",
+          "detail": "4 critical 'host NOT confirmed' entr(ies) in the console audit",
+          "evidence": {}
+        },
+        {
+          "name": "V4::lockout-armed",
+          "status": "PASS",
+          "detail": "HTTP 200",
+          "evidence": {}
+        },
+        {
+          "name": "V4::lockout-survives-host-crash",
+          "status": "PASS",
+          "detail": "HTTP 503 \u2014 the restored kill-switch lockout still blocks sessions",
+          "evidence": {}
+        },
+        {
+          "name": "V4::console-revoke-under-error",
+          "status": "PASS",
+          "detail": "HTTP 200 while the host is down",
+          "evidence": {}
+        },
+        {
+          "name": "V4::revoked-device-cannot-return",
+          "status": "PASS",
+          "detail": "HTTP 409 \u2014 console state machine enforced",
+          "evidence": {}
+        }
+      ]
+    },
+    {
+      "id": "V5",
+      "title": "Resource limits and performance under load",
+      "started_at": "2026-12-07T12:34:44.873465+00:00",
+      "finished_at": "2026-12-07T12:35:04.528845+00:00",
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0,
+      "total": 10,
+      "verdict": "PASS",
+      "notes": [],
+      "checks": [
+        {
+          "name": "V5::session-ready",
+          "status": "PASS",
+          "detail": "operator session established for load traffic",
+          "evidence": {}
+        },
+        {
+          "name": "V5::telemetry-latency",
+          "status": "PASS",
+          "detail": "60 requests, all 200; p50=9ms p95=20ms",
+          "evidence": {}
+        },
+        {
+          "name": "V5::concurrent-load",
+          "status": "PASS",
+          "detail": "15/15 OK in 0.1s",
+          "evidence": {}
+        },
+        {
+          "name": "V5::rate-limiter-enforced",
+          "status": "PASS",
+          "detail": "90/130 flood requests answered 429",
+          "evidence": {}
+        },
+        {
+          "name": "V5::rate-limit-audited",
+          "status": "PASS",
+          "detail": "90 rate-limit enforcement event(s) in the audit chain",
+          "evidence": {}
+        },
+        {
+          "name": "V5::audit-query-bounded",
+          "status": "PASS",
+          "detail": "136 entr(ies) in 0.01s",
+          "evidence": {}
+        },
+        {
+          "name": "V5::memory-stable",
+          "status": "PASS",
+          "detail": "RSS 56MiB -> 56MiB (growth +0.7MiB)",
+          "evidence": {}
+        },
+        {
+          "name": "V5::process-list-fast",
+          "status": "PASS",
+          "detail": "19 processes in 0.01s",
+          "evidence": {}
+        },
+        {
+          "name": "V5::upload-in-limit-stored",
+          "status": "PASS",
+          "detail": "30MB -> HTTP 200 in 0.2s, on-disk size exact=True",
+          "evidence": {}
+        },
+        {
+          "name": "V5::upload-oversize-refused-fast",
+          "status": "PASS",
+          "detail": "60MB -> HTTP 413 in 0.15s (refused before buffering)",
+          "evidence": {}
+        }
+      ]
+    }
+  ]
+}

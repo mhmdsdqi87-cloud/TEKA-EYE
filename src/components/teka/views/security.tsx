@@ -14,6 +14,7 @@ import {
   FolderLock,
   Eye,
   Radio,
+  ClipboardCheck,
 } from "lucide-react";
 import { apiPost, usePolling } from "@/lib/teka/api";
 import { broadcastRefresh } from "@/lib/teka/store";
@@ -92,6 +93,110 @@ function Card({
     >
       {children}
     </div>
+  );
+}
+
+interface ValidationCheckDto {
+  name: string;
+  status: "PASS" | "FAIL" | "SKIP";
+  detail: string;
+}
+
+interface ValidationScenarioDto {
+  id: string;
+  title: string;
+  verdict: string;
+  passed: number;
+  failed: number;
+  skipped: number;
+  total: number;
+}
+
+interface ValidationReportDto {
+  generated_at: string;
+  platform: string;
+  host_version: string;
+  verdict: string;
+  totals: { passed: number; failed: number; skipped: number; total: number };
+  scenarios: ValidationScenarioDto[];
+}
+
+function ValidationCard() {
+  const { data, error } = usePolling<
+    { available: boolean; report?: ValidationReportDto; reason?: string; message?: string }
+  >("/api/validation", 30000);
+
+  const report = data?.available ? data.report : undefined;
+  const verdict = report?.verdict;
+  const verdictColor =
+    verdict === "PASS"
+      ? "border-[#5BBF8355] bg-[#5BBF830D] text-[#5BBF83]"
+      : verdict === "FAIL"
+        ? "border-[#D9534F55] bg-[#D9534F0D] text-[#D9534F]"
+        : "border-border bg-white/[0.02] text-muted-foreground";
+
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+          <ClipboardCheck className="h-4 w-4 text-[#C9A34A]" />
+          Real environment validation
+        </div>
+        {report && (
+          <span
+            className={cn(
+              "ml-auto rounded-full border px-2.5 py-0.5 text-[10px] font-bold tracking-[0.15em]",
+              verdictColor
+            )}
+          >
+            {verdict === "PASS" ? "VERIFIED" : verdict === "FAIL" ? "FAILED" : verdict} · {report.totals.passed}/{report.totals.total}
+          </span>
+        )}
+      </div>
+
+      {error && !data ? (
+        <p className="mt-3 text-xs text-muted-foreground">Validation report unavailable — {error}</p>
+      ) : !report ? (
+        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+          {data?.message ??
+            "No validation report yet. Run: python3 validation/run_validation.py (or the Windows driver on a real machine)."}
+        </p>
+      ) : (
+        <>
+          <div className="mt-3 grid gap-2 md:grid-cols-2 lg:grid-cols-3">
+            {report.scenarios.map((s) => (
+              <div key={s.id} className="rounded-lg border border-border bg-white/[0.02] p-3">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[11px] font-bold tracking-wider text-[#C9A34A]">{s.id}</span>
+                  <span
+                    className={cn(
+                      "rounded-full border px-2 py-0.5 text-[9px] font-bold tracking-wider",
+                      s.failed > 0
+                        ? "border-[#D9534F55] bg-[#D9534F0D] text-[#D9534F]"
+                        : s.skipped > 0
+                          ? "border-[#C9A34A55] bg-[#C9A34A0D] text-[#C9A34A]"
+                          : "border-[#5BBF8355] bg-[#5BBF830D] text-[#5BBF83]"
+                    )}
+                  >
+                    {s.failed > 0 ? "FAIL" : s.skipped > 0 ? `PASS·${s.skipped} SKIP` : "PASS"}
+                  </span>
+                  <span className="ml-auto font-mono text-[10px] text-muted-foreground">
+                    {s.passed}/{s.total}
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs leading-snug text-muted-foreground">{s.title}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground/80">
+            Verified {fmtDateTime(report.generated_at)} on {report.platform}. Crash recovery, audit
+            chain integrity, TLS, emergency-stop error paths and resource limits — every check ran
+            against the real host process. Skipped checks are reported honestly, never counted as
+            success; re-run them where the missing prerequisite exists (validation/windows).
+          </p>
+        </>
+      )}
+    </Card>
   );
 }
 
@@ -282,6 +387,9 @@ export function SecurityView() {
           documentation/security.md for the claim-by-claim audit.
         </p>
       </Card>
+
+      {/* Real environment validation (latest harness verdict) */}
+      <ValidationCard />
 
       {/* Audit log */}
       <Card>

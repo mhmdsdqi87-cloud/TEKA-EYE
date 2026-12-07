@@ -4,6 +4,70 @@ All notable changes to TEKA EYE are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com) and the
 project adheres to [Semantic Versioning](https://semver.org).
 
+## [0.4.0] — 2026-12-07 — REAL ENVIRONMENT VALIDATION
+
+The product moves from "can it control a machine?" to "can it control
+one reliably, auditably, and stably?". A dedicated validation harness
+(`validation/`) now drives the real host process and injects genuine
+failures; **59/59 checks pass** on the live system.
+
+### Security
+
+- **The emergency lockout is now persisted.** The kill-switch reconnect
+  lockout lived in process memory, so restarting the host (or the
+  machine) silently undid the emergency stop. The deadline is now
+  written atomically to `<data_dir>/lockout.json` (UTC epoch) and
+  re-armed at boot with an audited SECURITY warning — a kill switch
+  that survives any restart path. Enforced by validation scenarios V1
+  and V4.
+- **Audit boot repair (crash-truncated tail).** A power-loss/crash
+  mid-append used to leave an unterminated partial line that poisoned
+  chain verification forever once new entries were appended after it.
+  At boot the tail is now repaired honestly: a complete-but-unterminated
+  record is committed by restoring its newline; a genuinely partial
+  record (never a committed entry) is truncated away; both outcomes are
+  announced on stderr. Tampered, well-terminated content is still
+  detected exactly as before. Enforced by V2 across crash, power-loss,
+  tamper, and broken-sink paths.
+- **Rate-limit enforcement is audited.** The host's generic 120/10s
+  limiter silently returned 429s; every enforcement now writes a
+  SECURITY denial event to the audit chain. Enforced by V5.
+- **Portable sources.** Raw NUL/0x1F control bytes embedded in two
+  TypeScript sources (`vault.ts`, files upload route) were replaced
+  with proper unicode escape sequences — same validation semantics, no
+  invisible bytes in the repository.
+
+### Added
+
+- **`validation/` — REAL ENVIRONMENT VALIDATION harness.** Five
+  scenarios against the real host process with isolated sandboxes:
+  V1 restart recovery, V2 audit integrity after sudden termination,
+  V3 TLS and certificate validation, V4 emergency stop under error
+  conditions (live console plane), V5 resource limits under load.
+  Every check is recorded (never fail-fast), producing
+  `validation/report.json` + `validation/report.md`; the orchestrator
+  exits non-zero on any failure.
+- **Windows real-machine validation package** (`validation/windows/`):
+  environment prerequisite check, the same-scenario driver
+  (`run_windows_validation.py`), and an honest manual GUI checklist
+  (splash, Task-Manager crash recovery, GUI emergency stop, full
+  Windows reboot).
+- **Console visibility** — the Security view now shows the latest
+  validation verdict (`/api/validation`, operator-gated, read-only):
+  per-scenario PASS/FAIL/SKIP badges with check counts, timestamp and
+  platform. The console can never claim a verdict the harness did not
+  produce.
+- Validation traffic respects the production rate limits it validates
+  (429 + Retry-After is waited out and retried, never misreported).
+
+### Measured (sandbox run, live host)
+
+- Telemetry latency p95 **17 ms** across 60 requests; concurrent mixed
+  traffic 15/15 OK; flood enforcement 90/130 x 429, all audited.
+- Host memory flat across the full load: **+1.2 MiB** RSS growth.
+- 30 MB upload stored byte-exactly; 60 MB upload refused in **0.05 s**
+  before any buffering.
+
 ## [0.3.0] — 2026-12-07
 
 ### Security
