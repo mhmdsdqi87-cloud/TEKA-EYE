@@ -2,11 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  /* config options here */
-  typescript: {
-    ignoreBuildErrors: true,
-  },
-  reactStrictMode: false,
+  // Type errors MUST fail the build: shipping a type-unsafe production
+  // bundle hid real crashes (missing NextResponse imports) in the past.
+  reactStrictMode: true,
 };
 
 export default nextConfig;

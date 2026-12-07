@@ -36,29 +36,32 @@ export async function POST(req: Request) {
     );
   }
 
-  const record = await db.pairingCode.findUnique({ where: { code } });
-  const valid =
-    record &&
-    !record.consumedAt &&
-    record.expiresAt.getTime() > Date.now();
+  // Atomic single-use burn: the UPDATE only succeeds when the code is
+  // still unconsumed and unexpired, so two concurrent claims of the same
+  // code can never both pass (the previous find-then-update had a
+  // check-then-act race).
+  const claimed = await db.pairingCode.updateMany({
+    where: {
+      code,
+      consumedAt: null,
+      expiresAt: { gt: new Date() },
+    },
+    data: { consumedAt: new Date() },
+  });
 
-  if (!valid) {
+  if (claimed.count !== 1) {
     await audit(
       "SECURITY",
-      `Authentication failure — invalid or expired pairing code attempted`,
-      "WARN"
+      `Authentication failure — invalid, expired or already-used pairing code attempted`,
+      "WARN",
+      null,
+      { result: "denied" }
     );
     return NextResponse.json(
       { error: "INVALID_CODE", message: "This pairing code is invalid or expired" },
       { status: 403 }
     );
   }
-
-  // Burn the code: single use, no replay.
-  await db.pairingCode.update({
-    where: { id: record.id },
-    data: { consumedAt: new Date() },
-  });
 
   const token = generateSessionToken();
   const device = await db.device.create({

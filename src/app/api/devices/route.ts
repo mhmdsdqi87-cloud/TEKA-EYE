@@ -1,12 +1,22 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { ensureAuditSeed } from "@/lib/server/audit";
+import { requireOperator } from "@/lib/server/auth";
 import type { DeviceInfo, DevicesResponse, SessionInfo } from "@/lib/teka/types";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: Request) {
+  const gate = await requireOperator(req);
+  if (!gate.ok) return gate.response;
   await ensureAuditSeed();
+
+  // Expire sessions whose server-enforced TTL has elapsed so the device
+  // list reflects reality instead of zombie ACTIVE rows.
+  await db.session.updateMany({
+    where: { status: "ACTIVE", expiresAt: { lt: new Date() } },
+    data: { status: "ENDED", endedAt: new Date() },
+  });
 
   const [devices, sessions] = await Promise.all([
     db.device.findMany({

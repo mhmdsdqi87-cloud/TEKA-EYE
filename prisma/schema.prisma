@@ -21,6 +21,7 @@ model Device {
   connectionStatus String    @default("OFFLINE") // ONLINE | OFFLINE
   createdAt        DateTime  @default(now())
   lastSeenAt       DateTime?
+  revokedAt        DateTime? // set when the device is revoked
   sessions         Session[]
 
   @@index([status])
@@ -45,6 +46,7 @@ model Session {
   kind      String // VIEW | CONTROL | FILES
   status    String    @default("ACTIVE") // ACTIVE | ENDED
   startedAt DateTime  @default(now())
+  expiresAt DateTime? // server-enforced session TTL
   endedAt   DateTime?
 
   @@index([deviceId, status])
@@ -57,7 +59,29 @@ model AuditEvent {
   message   String
   severity  String    @default("INFO") // INFO | WARN | CRITICAL
   deviceId  String?
+  actor     String? // who performed the action (operator-console / device id)
+  result    String? // ok | denied | error
   createdAt DateTime  @default(now())
 
   @@index([createdAt])
+}
+
+// Operator console credential: scrypt-hashed PIN, created via first-run setup.
+// The Control Center is an operator console — every privileged API route
+// requires an authenticated operator session.
+model OperatorAuth {
+  id        String   @id @default(cuid())
+  pinHash   String // scrypt(pin, salt)
+  salt      String
+  createdAt DateTime @default(now())
+}
+
+// Authenticated operator console session (HttpOnly cookie, 8h TTL).
+model OperatorSession {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique // SHA-256 of the cookie value
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
 }

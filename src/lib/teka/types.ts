@@ -114,6 +114,8 @@ export interface AuditEntry {
   message: string;
   severity: "INFO" | "WARN" | "CRITICAL";
   deviceId: string | null;
+  actor?: string | null;
+  result?: string | null;
   createdAt: string;
 }
 

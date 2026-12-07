@@ -1,13 +1,21 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/server/audit";
+import { enforceRateLimit, rateLimitResponse } from "@/lib/server/rate-limit";
+import { requireOperator } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
 
+/** Operator action: end one active session. */
 export async function POST(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const gate = await requireOperator(req);
+  if (!gate.ok) return gate.response;
+  const rl = enforceRateLimit(req, "session-stop", 30, 10_000);
+  if (!rl.ok) return rateLimitResponse(rl.retryAfter);
+
   const { id } = await params;
 
   const session = await db.session.findUnique({
@@ -27,9 +35,10 @@ export async function POST(
   });
   await audit(
     "SESSION",
-    `${session.kind} session ended for "${session.device.name}"`,
+    `${session.kind} session ended for "${session.device.name}" by operator`,
     "INFO",
-    session.deviceId
+    session.deviceId,
+    { actor: "operator-console", result: "ok" }
   );
 
   return NextResponse.json({ ok: true, status: "ENDED" });

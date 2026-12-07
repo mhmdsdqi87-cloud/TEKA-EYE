@@ -2,15 +2,29 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/server/audit";
 import { enforceRateLimit, rateLimitResponse } from "@/lib/server/rate-limit";
+import { requireOperator } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
 
 const PROFILES = new Set(["VIEWER", "OPERATOR", "CONTROLLER", "ADMIN"]);
 
+/**
+ * Operator-controlled device lifecycle. Every action requires an
+ * authenticated operator console session, and the approval state machine
+ * is enforced server-side:
+ *
+ * - approve: only PENDING devices can be approved (profile assignment);
+ *   REVOKED devices can never be resurrected — they must re-pair.
+ * - reject: only PENDING devices can be deleted.
+ * - revoke: destroys the stored token hash (the credential cannot be
+ *   resurrected by a status flip) and terminates live sessions.
+ */
 export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const gate = await requireOperator(req);
+  if (!gate.ok) return gate.response;
   const rl = enforceRateLimit(req, "device-mutate", 30, 10_000);
   if (!rl.ok) return rateLimitResponse(rl.retryAfter);
 
@@ -29,6 +43,22 @@ export async function PATCH(
 
   switch (body.action) {
     case "approve": {
+      if (device.status === "REVOKED") {
+        await audit(
+          "SECURITY",
+          `Approval refused for revoked device "${device.name}" — re-pairing required`,
+          "WARN",
+          id,
+          { actor: "operator-console", result: "denied" }
+        );
+        return NextResponse.json(
+          {
+            error: "DEVICE_REVOKED",
+            message: "Revoked devices cannot be approved again; a new pairing is required",
+          },
+          { status: 409 }
+        );
+      }
       const profile =
         body.profile && PROFILES.has(body.profile) ? body.profile : "VIEWER";
       const updated = await db.device.update({
@@ -44,13 +74,23 @@ export async function PATCH(
         "DEVICE",
         `Device approved: "${device.name}" with profile ${profile}`,
         "INFO",
-        id
+        id,
+        { actor: "operator-console", result: "ok" }
       );
       return NextResponse.json({ ok: true, status: updated.status, profile: updated.profile });
     }
     case "reject": {
+      if (device.status !== "PENDING") {
+        return NextResponse.json(
+          { error: "INVALID_STATE", message: "Only pending pairing requests can be rejected" },
+          { status: 409 }
+        );
+      }
       await db.device.delete({ where: { id } });
-      await audit("DEVICE", `Pairing request rejected: "${device.name}"`, "WARN", id);
+      await audit("DEVICE", `Pairing request rejected: "${device.name}"`, "WARN", id, {
+        actor: "operator-console",
+        result: "ok",
+      });
       return NextResponse.json({ ok: true, deleted: true });
     }
     case "revoke": {
@@ -60,17 +100,29 @@ export async function PATCH(
       });
       await db.device.update({
         where: { id },
-        data: { status: "REVOKED", connectionStatus: "OFFLINE" },
+        data: {
+          status: "REVOKED",
+          connectionStatus: "OFFLINE",
+          tokenHash: null,
+          revokedAt: new Date(),
+        },
       });
       await audit(
         "DEVICE",
-        `Device revoked and sessions terminated: "${device.name}"`,
+        `Device revoked, token destroyed and sessions terminated: "${device.name}"`,
         "WARN",
-        id
+        id,
+        { actor: "operator-console", result: "ok" }
       );
       return NextResponse.json({ ok: true, status: "REVOKED" });
     }
     case "profile": {
+      if (device.status === "REVOKED") {
+        return NextResponse.json(
+          { error: "DEVICE_REVOKED", message: "Revoked devices have no assignable profile" },
+          { status: 409 }
+        );
+      }
       if (!body.profile || !PROFILES.has(body.profile)) {
         return NextResponse.json({ error: "INVALID_PROFILE" }, { status: 400 });
       }
@@ -79,7 +131,8 @@ export async function PATCH(
         "DEVICE",
         `Permission profile changed to ${body.profile} for "${device.name}"`,
         "INFO",
-        id
+        id,
+        { actor: "operator-console", result: "ok" }
       );
       return NextResponse.json({ ok: true, profile: body.profile });
     }

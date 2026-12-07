@@ -9,6 +9,7 @@ import {
 } from "@/lib/server/vault";
 import { audit } from "@/lib/server/audit";
 import { enforceRateLimit, rateLimitResponse } from "@/lib/server/rate-limit";
+import { requireOperator } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,8 @@ type FileOpBody = {
 };
 
 export async function POST(req: Request) {
+  const gate = await requireOperator(req);
+  if (!gate.ok) return gate.response;
   const rl = enforceRateLimit(req, "files-ops", 30, 10_000);
   if (!rl.ok) return rateLimitResponse(rl.retryAfter);
 
@@ -39,27 +42,27 @@ export async function POST(req: Request) {
     switch (body.action) {
       case "mkdir": {
         await mkdir(pathRel);
-        await audit("FILE", `Folder created: /${pathRel}`);
+        await audit("FILE", `Folder created: /${pathRel}`, "INFO", null, { actor: "operator-console", result: "ok" });
         return NextResponse.json({ ok: true, action: "mkdir" });
       }
       case "rename": {
         await rename(pathRel, name);
-        await audit("FILE", `Renamed /${pathRel} to "${name}"`);
+        await audit("FILE", `Renamed /${pathRel} to "${name}"`, "INFO", null, { actor: "operator-console", result: "ok" });
         return NextResponse.json({ ok: true, action: "rename" });
       }
       case "delete": {
         await remove(pathRel, body.recursive === true);
-        await audit("FILE", `Deleted /${pathRel}`, "WARN");
+        await audit("FILE", `Deleted /${pathRel}`, "WARN", null, { actor: "operator-console", result: "ok" });
         return NextResponse.json({ ok: true, action: "delete" });
       }
       case "copy": {
         await copy(pathRel, destination);
-        await audit("FILE", `Copied /${pathRel} to /${destination}`);
+        await audit("FILE", `Copied /${pathRel} to /${destination}`, "INFO", null, { actor: "operator-console", result: "ok" });
         return NextResponse.json({ ok: true, action: "copy" });
       }
       case "move": {
         await move(pathRel, destination);
-        await audit("FILE", `Moved /${pathRel} to /${destination}`);
+        await audit("FILE", `Moved /${pathRel} to /${destination}`, "INFO", null, { actor: "operator-console", result: "ok" });
         return NextResponse.json({ ok: true, action: "move" });
       }
       default:
