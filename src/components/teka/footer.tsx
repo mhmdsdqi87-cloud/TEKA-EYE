@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { TekaEyeLogo } from "./logo";
 import { StatusDot } from "./status";
+import { CONSOLE_VERSION } from "@/lib/teka/version";
 
 function TehranClock() {
   const [time, setTime] = useState<string | null>(null);
@@ -36,7 +37,7 @@ export function Footer() {
         <div className="flex items-center gap-2.5">
           <TekaEyeLogo size={18} />
           <span className="tracking-wide">
-            TEKA EYE <span className="text-gold-gradient font-semibold">v1.0.0</span>
+            TEKA EYE <span className="text-gold-gradient font-semibold">v{CONSOLE_VERSION}</span>
             <span className="hidden sm:inline"> — The Eye of Teka</span>
           </span>
         </div>

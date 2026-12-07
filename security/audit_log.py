@@ -219,27 +219,47 @@ class AuditLog:
     # ------------------------------------------------------- verification
 
     def verify_chain(self, limit: int = 1000) -> dict:
-        """Recompute the hash chain over the most recent ``limit`` entries.
+        """Recompute the hash chain over the most recent ``limit`` lines.
 
         Returns a summary dict: ``valid`` (bool), ``checked`` (entries
         verified), ``dropped_writes`` (lifetime failed writes), and
         ``first_broken_at`` (timestamp of the first broken link, when
         found). Rotated segments are verified independently: a chain
         restart at a segment boundary is expected and not a failure.
+
+        STRICT tamper semantics: every line inside the verification
+        window must be a well-formed chain entry. A line that fails to
+        parse or carries no ``entry_hash`` breaks verification — an
+        attacker must not be able to inject, replace, or append content
+        without failing verification. The single tolerated condition is
+        a JSON-INCOMPLETE final line (a crash mid-append), reported
+        honestly via ``incomplete_tail`` instead of being hidden.
         """
         lines = self._tail_lines()[-max(1, min(int(limit), 5000)):]
         entries: list[dict] = []
-        for line in lines:
+        valid = True
+        first_broken_at: str | None = None
+        incomplete_tail = 0
+        expected_prev = GENESIS_HASH
+        for index, line in enumerate(lines):
+            is_last_line = index == len(lines) - 1
             try:
                 entry = json.loads(line)
             except json.JSONDecodeError:
-                continue
-            if isinstance(entry.get("entry_hash"), str):
-                entries.append(entry)
-        valid = True
-        first_broken_at: str | None = None
-        expected_prev = GENESIS_HASH
-        for entry in entries:
+                if is_last_line and not line.strip().endswith("}"):
+                    # Truncated mid-append (crash while writing): tolerated,
+                    # but surfaced honestly so it is never silently hidden.
+                    incomplete_tail += 1
+                    continue
+                valid = False
+                first_broken_at = None  # no entry to attribute it to
+                break
+            if not isinstance(entry, dict) or not isinstance(entry.get("entry_hash"), str):
+                # Well-formed JSON that is not a chain entry: injected or
+                # replaced content. This is tampering, not noise.
+                valid = False
+                first_broken_at = str(entry.get("timestamp")) if isinstance(entry, dict) else None
+                break
             claimed_prev = entry.get("prev_hash")
             claimed_hash = entry.get("entry_hash")
             payload = {k: v for k, v in entry.items() if k != "entry_hash"}
@@ -249,12 +269,14 @@ class AuditLog:
                 first_broken_at = str(entry.get("timestamp"))
                 break
             expected_prev = str(claimed_hash)
+            entries.append(entry)
         with self._lock:
             dropped = self._dropped
         return {
             "valid": valid and dropped == 0,
             "checked": len(entries),
             "dropped_writes": dropped,
+            "incomplete_tail": incomplete_tail,
             "first_broken_at": first_broken_at,
         }
 

@@ -83,14 +83,37 @@ def list_processes() -> list[dict]:
     return entries
 
 
+def _await_exit(proc: psutil.Process, timeout: float) -> bool:
+    """Wait for a process to exit; treat zombies as terminated.
+
+    On Unix a process we do not parent (e.g. a remote-spawned child of
+    another process) may stop dead but stay a zombie until ITS parent
+    reaps it — psutil.wait() then times out forever. A zombie has
+    received the termination signal and is unrecoverable, so it counts
+    as terminated; anything still running does not.
+    """
+    try:
+        proc.wait(timeout=timeout)
+        return True
+    except psutil.TimeoutExpired:
+        try:
+            if proc.status() == psutil.STATUS_ZOMBIE:
+                return True
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            return True  # gone — nothing left to confirm
+        return False
+
+
 def kill_process(pid: int) -> bool:
     """Terminate a process, refusing protected ones unconditionally.
 
     The protected-process policy is server-owned: there is no override
     parameter, so a remote caller can never weaken it. Sends
     SIGTERM/WM_CLOSE equivalent first, escalates to a hard kill after a
-    short grace period. Raises psutil.NoSuchProcess for unknown pids and
-    PermissionError for protected targets.
+    short grace period. Raises psutil.NoSuchProcess for unknown pids,
+    PermissionError for protected targets and RuntimeError when the
+    process demonstrably survives termination (reported honestly, never
+    hidden).
     """
     proc = psutil.Process(pid)  # raises psutil.NoSuchProcess when missing
     if is_protected(proc):
@@ -99,12 +122,14 @@ def kill_process(pid: int) -> bool:
             "termination over the API is always refused"
         )
     proc.terminate()
-    try:
-        proc.wait(timeout=3)
-    except psutil.TimeoutExpired:
-        proc.kill()
-        proc.wait(timeout=3)
-    return True
+    if _await_exit(proc, timeout=3):
+        return True
+    proc.kill()
+    if _await_exit(proc, timeout=3):
+        return True
+    raise RuntimeError(
+        f"Process {pid} received SIGKILL but could not be confirmed dead"
+    )
 
 
 def _safe_call(proc: psutil.Process, method: str, default=None):

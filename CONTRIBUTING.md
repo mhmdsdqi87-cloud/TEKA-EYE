@@ -65,6 +65,25 @@ packaging/   PyInstaller spec + Windows build script
 deploy/      hardened production proxy config
 ```
 
+## Live end-to-end verification
+
+Beyond unit/security tests, the repository ships a live harness that boots
+the real host agent and drives the whole operator journey over HTTP
+(pairing, approval, remote telemetry, real process termination, vault
+operations, least-privilege denials, audit tamper detection and the
+verified emergency stop):
+
+```bash
+python3 scripts/verify_e2e_virtual_system.py
+```
+
+Exit code 0 means every check passed. The harness uses an isolated data
+directory under `/tmp/teka-e2e` and cleans up after itself. Run it before
+any release and after any change to `host/`, `security/` or `core/`.
+Notes: the harness exercises the API surface (it does not open the PySide6
+desktop window), and it defaults to the machine's LAN address — set
+`E2E_HOST_LAN_URL` when that differs.
+
 ## Commit style
 
 `type(scope): summary` — e.g. `feat(host): session-bound capture lifecycle`,

@@ -19,6 +19,12 @@ project adheres to [Semantic Versioning](https://semver.org).
   access. Regression tests cover: unauthenticated loopback (401), wrong
   secret (401), correct secret (operator), and emergency stop without a
   credential (401).
+- **Audit chain verification is now strict.** Previously lines that failed
+  to parse or lacked `entry_hash` were silently skipped, so injected,
+  replaced or appended content could pass verification. Every line inside
+  the verification window must now be a well-formed chain entry; the only
+  tolerated condition is a JSON-incomplete final line (crash mid-append),
+  reported via `incomplete_tail` instead of being hidden.
 - The self-authenticating bootstrap endpoints (`/api/devices/pair/claim`,
   `/api/sessions/start`) remain public by design: the first proves the
   single-use pairing code, the second proves the device token in the
@@ -26,11 +32,29 @@ project adheres to [Semantic Versioning](https://semver.org).
 - The Control Center's kill switch now presents the shared local IPC
   secret to the host (legacy `TEKA_EYE_HOST_TOKEN` still accepted).
 
+### Fixed
+
+- **Process termination reported honestly.** `kill_process` raised an
+  unhandled `TimeoutExpired` (HTTP 500) when a terminated process stayed a
+  zombie because its real parent had not reaped it — found during the live
+  end-to-end run. Zombies are now treated as terminated; a process that
+  demonstrably survives SIGKILL produces an explicit, audited 500 with a
+  human-readable reason instead of a silent crash. Regression tests added
+  (`tests/unit/test_process_kill.py`).
+
 ### Added
 
 - **About view** in the console: product identity, design principles,
   architecture layers and the repository's topic tags, with
   reduced-motion-safe entrance animations.
+- **Live end-to-end verification harness**
+  (`scripts/verify_e2e_virtual_system.py`): boots the real host on a LAN
+  address, then runs 45 checks across six phases — attack surface, console
+  operator plane, remote control (telemetry, real process kill, vault
+  operations), least privilege, audit tamper detection and the verified
+  emergency stop. Run `python3 scripts/verify_e2e_virtual_system.py`.
+- Console version now has a single source of truth
+  (`src/lib/teka/version.ts`) used by the footer and the About view.
 
 ## [0.2.0] — 2026-12-07
 

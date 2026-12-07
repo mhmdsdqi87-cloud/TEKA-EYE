@@ -18,15 +18,13 @@ import {
 } from "lucide-react";
 import { TekaEyeLogo, TekaWordmark } from "../logo";
 import { cn } from "@/lib/utils";
+import { CONSOLE_VERSION, HOST_AGENT_VERSION, REPO_URL } from "@/lib/teka/version";
 
 /**
  * About — the product's identity, security model and engineering honesty
  * page. Everything shown here reflects shipped code and passing tests;
  * nothing is claimed that the repository does not back.
  */
-
-const CONSOLE_VERSION = "0.3.0";
-const REPO_URL = "https://github.com/mhmdsdqi87-cloud/TEKA-EYE";
 
 /** The exact GitHub topics of the repository, in their canonical order. */
 const TOPICS = [
@@ -152,7 +150,7 @@ export function AboutView() {
             <span className="rounded-full border border-[#C9A34A44] px-3 py-1 text-[#C9A34A]">
               CONSOLE v{CONSOLE_VERSION}
             </span>
-            <span className="rounded-full border border-border px-3 py-1">HOST AGENT v0.2.0</span>
+            <span className="rounded-full border border-border px-3 py-1">HOST AGENT v{HOST_AGENT_VERSION}</span>
             <span className="rounded-full border border-border px-3 py-1">MIT LICENSED</span>
           </div>
         </div>

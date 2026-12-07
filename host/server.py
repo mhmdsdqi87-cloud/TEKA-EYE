@@ -609,6 +609,15 @@ def terminate_process(request: ProcessKillRequest, auth: AuthContext = Depends(r
             device_id=auth.device_id, operation="kill", result="error",
         )
         raise HTTPException(status_code=403, detail="Access denied terminating the process") from exc
+    except RuntimeError as exc:
+        # SIGKILL was delivered but the process could not be confirmed dead
+        # (e.g. uninterruptible state). Report it honestly — never fake a
+        # successful termination.
+        AUDIT.log(
+            "PROCESS", f"Termination of pid {request.pid} could not be confirmed", "ERROR",
+            device_id=auth.device_id, operation="kill", result="error",
+        )
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
     AUDIT.log(
         "PROCESS", f"Terminate requested for pid {request.pid}", "WARNING",
         device_id=auth.device_id, actor=auth.device_id or auth.profile, operation="kill", result="ok",
