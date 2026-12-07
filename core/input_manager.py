@@ -119,6 +119,7 @@ class InputManager:
 
     def __init__(self) -> None:
         self._session_hash: Optional[str] = None
+        self._session_token: Optional[str] = None
         self._validator: Optional[Callable[[str], bool]] = None
         self._audit = None
         self._indicator: Optional[Callable[[bool], None]] = None
@@ -154,6 +155,7 @@ class InputManager:
         if self._validator is None or not self._validator(session_token):
             raise PermissionError("Remote input control requires an active authorized session")
         with self._lock:
+            self._session_token = session_token
             self._session_hash = hash_token(session_token)
         self._log("INPUT", "Remote input control started for an authorized session")
         self._notify_indicator(True)
@@ -162,6 +164,7 @@ class InputManager:
         """Deactivate remote input control."""
         with self._lock:
             was_active = self._session_hash is not None
+            self._session_token = None
             self._session_hash = None
         if was_active:
             self._log("INPUT", "Remote input control ended")
@@ -170,6 +173,7 @@ class InputManager:
     def emergency_stop(self) -> None:
         """Kill-switch: clear all control state immediately."""
         with self._lock:
+            self._session_token = None
             self._session_hash = None
         self._log("INPUT", "Emergency stop: remote input control state cleared", "CRITICAL")
         self._notify_indicator(False)
@@ -178,9 +182,15 @@ class InputManager:
         if not _IS_WINDOWS:
             raise RuntimeError("Remote input injection requires the Windows host session")
         with self._lock:
-            active = self._session_hash is not None
-        if not active:
+            token = self._session_token
+        if token is None:
             raise RuntimeError("Remote input control session is not active")
+        # Every dispatch re-checks session authorization against the
+        # session manager: a stopped, expired, or revoked session loses
+        # control immediately — injection can never outlive its consent.
+        if self._validator is None or not self._validator(token):
+            self.end_control()
+            raise RuntimeError("Remote input control session is no longer authorized")
 
     def dispatch_mouse(self, event: dict) -> bool:
         """Dispatch one remote mouse event. Requires Windows + active session.

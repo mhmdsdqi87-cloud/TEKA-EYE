@@ -1,19 +1,35 @@
-"""Structured JSON-lines audit logging for the TEKA EYE host.
+"""Structured, tamper-evident JSON-lines audit logging for the TEKA EYE host.
 
-Audit records are appended to <data_dir>/audit.log, one JSON object per
-line, with UTC ISO-8601 timestamps. Messages are sanitized before
-storage: credential-shaped substrings (token=..., password=..., bearer
-...) are redacted and messages are truncated to 500 characters. File
-contents, keystrokes, and raw tokens are never written. WARNING and
-above are additionally printed to stderr for operator visibility.
-Log retention/rotation is an operator concern; the file is append-only.
+Audit records are appended to ``<data_dir>/audit.log``, one JSON object
+per line, with UTC ISO-8601 timestamps. Every record carries the actor,
+the operation, the outcome, and an optional device id, and is chained to
+the previous record: each entry stores ``prev_hash`` and ``entry_hash``
+(SHA-256 over the canonical serialization of the entry). Any later
+modification or deletion of a stored line breaks the chain and is
+detected by :meth:`AuditLog.verify_chain`.
+
+Reliability contract:
+
+* messages are sanitized (credential-shaped substrings redacted, 500
+  character cap) and never contain file contents, keystrokes, or raw
+  tokens;
+* the file is rotated when it exceeds ``MAX_LOG_BYTES`` (old segments
+  kept as ``audit.log.1`` .. ``audit.log.N``; the chain restarts from
+  the genesis hash in every new segment);
+* queries read at most ``MAX_READ_BYTES`` from the tail of the file,
+  so auditing a huge log cannot exhaust memory;
+* a failed write is never silently discarded: it is announced on
+  stderr as CRITICAL, counted in :attr:`dropped_count`, and surfaced
+  by the ``/api/audit/verify`` endpoint.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
 import threading
+from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -24,23 +40,46 @@ CATEGORIES = [
 SEVERITIES = ["INFO", "WARNING", "ERROR", "CRITICAL"]
 NOTIFY_TO_STDERR = {"WARNING", "ERROR", "CRITICAL"}
 MAX_MESSAGE_LENGTH = 500
+MAX_LOG_BYTES = 5 * 1024 * 1024
+MAX_ROTATED_FILES = 5
+MAX_READ_BYTES = 512 * 1024
+GENESIS_HASH = "0" * 64
 
 _REDACTION_PATTERN = re.compile(
-    r"(?i)\b(token|password|secret|api[_-]?key|authorization|bearer)\b\s*[=:]\s*\S+"
+    r"\bbearer\s+[A-Za-z0-9._~+/-]{8,}"
+    r"|\b(token|password|secret|api[_-]?key)\b\s*[=:]\s*\S+"
+    r"|\bauthorization\b\s*[=:]\s*(?:bearer\s+)?\S+",
+    re.IGNORECASE,
 )
 
 
+def _canonical_payload(entry: dict) -> str:
+    """Canonical JSON serialization used for chain hashing."""
+    return json.dumps(entry, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+
+
+def _entry_hash(prev_hash: str, payload: str) -> str:
+    digest = hashlib.sha256()
+    digest.update(prev_hash.encode("utf-8"))
+    digest.update(payload.encode("utf-8"))
+    return digest.hexdigest()
+
+
 class AuditLog:
-    """Append-only structured audit log with query support."""
+    """Append-only, hash-chained structured audit log with query support."""
 
     def __init__(self, data_dir: str | Path) -> None:
         """Create the audit log file inside data_dir when possible."""
         self._path = Path(data_dir) / "audit.log"
         self._lock = threading.Lock()
+        self._dropped = 0
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
         except OSError:
             pass
+        self._last_hash = self._read_last_hash_locked()
+
+    # ------------------------------------------------------------ writing
 
     @staticmethod
     def sanitize(message: str) -> str:
@@ -48,39 +87,112 @@ class AuditLog:
         redacted = _REDACTION_PATTERN.sub("<redacted>", message)
         return redacted[:MAX_MESSAGE_LENGTH]
 
-    def log(self, category: str, message: str, severity: str = "INFO", device_id: str | None = None) -> None:
-        """Append one sanitized audit record; WARNING+ also hit stderr."""
-        entry = {
+    def log(
+        self,
+        category: str,
+        message: str,
+        severity: str = "INFO",
+        device_id: str | None = None,
+        actor: str | None = None,
+        operation: str | None = None,
+        result: str | None = None,
+    ) -> None:
+        """Append one sanitized, chain-linked audit record.
+
+        ``actor`` identifies who performed the action (e.g. ``operator-
+        console`` or a device id); ``operation`` names the action; and
+        ``result`` records the outcome (``ok`` / ``denied`` / ``error``).
+        WARNING+ records are additionally printed to stderr.
+        """
+        payload = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "category": str(category).upper(),
             "severity": str(severity).upper(),
             "device_id": device_id,
+            "actor": actor,
+            "operation": str(operation) if operation else None,
+            "result": str(result) if result else None,
             "message": self.sanitize(str(message)),
         }
-        line = json.dumps(entry, ensure_ascii=True)
         with self._lock:
+            payload["prev_hash"] = self._last_hash
+            payload["entry_hash"] = _entry_hash(payload["prev_hash"], _canonical_payload(payload))
+            line = json.dumps(payload, ensure_ascii=True)
             try:
+                self._rotate_if_needed_locked()
                 with open(self._path, "a", encoding="utf-8") as handle:
                     handle.write(line + "\n")
+                self._last_hash = payload["entry_hash"]
             except OSError:
-                pass  # audit failures must never crash the host
-        if entry["severity"] in NOTIFY_TO_STDERR:
-            print(f"[AUDIT] {entry['severity']} {entry['category']}: {entry['message']}", file=sys.stderr)
+                # Audit failures must never crash the host, but they are
+                # never silent either: announce, count, surface via verify.
+                self._dropped += 1
+                print(
+                    f"[AUDIT] CRITICAL: audit write failed ({self._dropped} dropped so far); "
+                    "disk/state of the audit trail is degraded",
+                    file=sys.stderr,
+                )
+        if payload["severity"] in NOTIFY_TO_STDERR:
+            print(
+                f"[AUDIT] {payload['severity']} {payload['category']}: {payload['message']}",
+                file=sys.stderr,
+            )
 
-    def query(self, category: str | None = None, severity: str | None = None, limit: int = 200) -> list[dict]:
-        """Return the most recent matching entries (newest first)."""
+    def _rotate_if_needed_locked(self) -> None:
+        """Shift audit.log -> audit.log.1 -> ... when the size cap is hit."""
+        try:
+            if not self._path.exists() or self._path.stat().st_size < MAX_LOG_BYTES:
+                return
+        except OSError:
+            return
+        oldest = Path(str(self._path) + f".{MAX_ROTATED_FILES}")
+        if oldest.exists():
+            try:
+                oldest.unlink()
+            except OSError:
+                pass
+        for index in range(MAX_ROTATED_FILES - 1, 0, -1):
+            src = Path(str(self._path) + f".{index}")
+            if src.exists():
+                try:
+                    src.replace(Path(str(self._path) + f".{index + 1}"))
+                except OSError:
+                    pass
+        try:
+            self._path.replace(Path(str(self._path) + ".1"))
+        except OSError:
+            pass
+
+    # ------------------------------------------------------------ reading
+
+    def _tail_lines(self) -> list[str]:
+        """Return recent complete lines, reading at most MAX_READ_BYTES."""
         if not self._path.exists():
             return []
-        wanted_category = category.upper() if category else None
-        wanted_severity = severity.upper() if severity else None
         try:
-            with open(self._path, "r", encoding="utf-8") as handle:
-                lines = handle.readlines()
+            size = self._path.stat().st_size
+            with open(self._path, "rb") as handle:
+                if size > MAX_READ_BYTES:
+                    handle.seek(size - MAX_READ_BYTES)
+                    handle.readline()  # drop the (possibly partial) first line
+                raw = handle.read()
+            return raw.decode("utf-8", errors="replace").splitlines()
         except OSError:
             return []
+
+    def query(
+        self,
+        category: str | None = None,
+        severity: str | None = None,
+        limit: int = 200,
+    ) -> list[dict]:
+        """Return the most recent matching entries (newest first)."""
+        wanted_category = category.upper() if category else None
+        wanted_severity = severity.upper() if severity else None
+        cap = max(1, min(int(limit), 1000))
         matches: list[dict] = []
-        for line in reversed(lines):
-            if len(matches) >= max(int(limit), 1):
+        for line in reversed(self._tail_lines()):
+            if len(matches) >= cap:
                 break
             try:
                 entry = json.loads(line)
@@ -92,3 +204,62 @@ class AuditLog:
                 continue
             matches.append(entry)
         return matches
+
+    def _read_last_hash_locked(self) -> str:
+        """Recover the chain head from the tail of the current segment."""
+        for line in reversed(self._tail_lines()):
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(entry.get("entry_hash"), str):
+                return entry["entry_hash"]
+        return GENESIS_HASH
+
+    # ------------------------------------------------------- verification
+
+    def verify_chain(self, limit: int = 1000) -> dict:
+        """Recompute the hash chain over the most recent ``limit`` entries.
+
+        Returns a summary dict: ``valid`` (bool), ``checked`` (entries
+        verified), ``dropped_writes`` (lifetime failed writes), and
+        ``first_broken_at`` (timestamp of the first broken link, when
+        found). Rotated segments are verified independently: a chain
+        restart at a segment boundary is expected and not a failure.
+        """
+        lines = self._tail_lines()[-max(1, min(int(limit), 5000)):]
+        entries: list[dict] = []
+        for line in lines:
+            try:
+                entry = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(entry.get("entry_hash"), str):
+                entries.append(entry)
+        valid = True
+        first_broken_at: str | None = None
+        expected_prev = GENESIS_HASH
+        for entry in entries:
+            claimed_prev = entry.get("prev_hash")
+            claimed_hash = entry.get("entry_hash")
+            payload = {k: v for k, v in entry.items() if k != "entry_hash"}
+            recomputed = _entry_hash(str(claimed_prev), _canonical_payload(payload))
+            if claimed_prev != expected_prev or recomputed != claimed_hash:
+                valid = False
+                first_broken_at = str(entry.get("timestamp"))
+                break
+            expected_prev = str(claimed_hash)
+        with self._lock:
+            dropped = self._dropped
+        return {
+            "valid": valid and dropped == 0,
+            "checked": len(entries),
+            "dropped_writes": dropped,
+            "first_broken_at": first_broken_at,
+        }
+
+    @property
+    def dropped_count(self) -> int:
+        """Number of audit writes that failed since process start."""
+        with self._lock:
+            return self._dropped

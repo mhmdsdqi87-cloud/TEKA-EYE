@@ -37,6 +37,7 @@ class DesktopCaptureEngine:
     def __init__(self) -> None:
         self._active = False
         self._session_hash: Optional[str] = None
+        self._session_token: Optional[str] = None
         self._quality = "medium"
         self._fps = 15
         self._sct = None
@@ -94,6 +95,7 @@ class DesktopCaptureEngine:
 
             self._sct = mss.mss()
             self._active = True
+            self._session_token = session_token
             self._session_hash = hash_token(session_token)
             self._quality = quality
             self._fps = fps
@@ -110,10 +112,21 @@ class DesktopCaptureEngine:
 
     def grab_frame(self) -> bytes:
         """Return the next compressed frame (JPEG when Pillow is installed,
-        otherwise PNG via mss's encoder). Throttled to the configured fps."""
+        otherwise PNG via mss's encoder). Throttled to the configured fps.
+
+        Every grab re-validates the session token against the session
+        manager: the moment a session is stopped, expired, or revoked,
+        capture halts — a stopped session can never keep collecting
+        frames.
+        """
         with self._lock:
             if not self._active or self._sct is None:
                 raise RuntimeError("Capture stream is not active")
+            token = self._session_token
+        if token is None or self._validator is None or not self._validator(token):
+            self.stop_stream()
+            raise PermissionError("Session is no longer authorized; capture stopped")
+        with self._lock:
             now = time.monotonic()
             if self._last_frame is not None and now - self._last_grab < 1.0 / max(self._fps, 1):
                 return self._last_frame
@@ -143,6 +156,7 @@ class DesktopCaptureEngine:
             if not self._active:
                 return False
             self._active = False
+            self._session_token = None
             self._session_hash = None
             self._last_frame = None
             sct, self._sct = self._sct, None

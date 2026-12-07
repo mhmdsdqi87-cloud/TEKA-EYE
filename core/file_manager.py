@@ -15,6 +15,12 @@ from typing import Union
 
 PathLike = Union[str, os.PathLike]
 
+# Windows reserved device names: creating files with these names (even
+# with an extension) targets device objects instead of the filesystem.
+_RESERVED_WINDOWS_NAMES = frozenset(
+    {"con", "prn", "aux", "nul", *{f"com{i}" for i in range(1, 10)}, *{f"lpt{i}" for i in range(1, 10)}}
+)
+
 
 class VaultAccessError(Exception):
     """Raised when a requested path escapes the approved vault roots."""
@@ -48,6 +54,24 @@ class FileManager:
     def _contains_encoded_traversal(text: str) -> bool:
         lowered = text.lower()
         return "..%2f" in lowered or "%2e%2e" in lowered or "..\\" in lowered
+
+    @staticmethod
+    def _validate_leaf_name(path: Path) -> None:
+        """Reject unsafe leaf names for created/renamed entries.
+
+        Blocks control characters, quotes, Windows reserved device
+        names, and trailing dots/spaces (which Windows silently strips,
+        enabling surprise collisions).
+        """
+        name = path.name
+        if not name or name in (".", ".."):
+            raise VaultAccessError("Empty path segment is not permitted")
+        if any(ord(char) < 32 for char in name) or '"' in name:
+            raise VaultAccessError("Control characters and quotes are not permitted in filenames")
+        if name != name.rstrip(" ."):
+            raise VaultAccessError("Trailing dots or spaces are not permitted in filenames")
+        if name.split(".")[0].lower() in _RESERVED_WINDOWS_NAMES:
+            raise VaultAccessError(f"Reserved system name is not permitted: {name}")
 
     def resolve(self, rel_or_abs: PathLike) -> Path:
         """Resolve a path to a real location inside a vault root.
@@ -103,6 +127,7 @@ class FileManager:
     def mkdir(self, rel: PathLike) -> Path:
         """Create a directory (and parents) inside a vault root."""
         path = self.resolve(rel)
+        self._validate_leaf_name(path)
         path.mkdir(parents=True, exist_ok=True)
         return path
 
@@ -110,6 +135,7 @@ class FileManager:
         """Rename within the vault; the destination must not exist."""
         source = self.resolve(rel)
         target = self.resolve(destination)
+        self._validate_leaf_name(target)
         if target.exists():
             raise FileExistsError(f"Destination already exists: {destination}")
         source.rename(target)
@@ -129,6 +155,7 @@ class FileManager:
         """Copy a file or directory tree inside the vault."""
         source = self.resolve(rel)
         target = self.resolve(destination)
+        self._validate_leaf_name(target)
         if target.exists():
             raise FileExistsError(f"Destination already exists: {destination}")
         if source.is_dir():
@@ -140,6 +167,7 @@ class FileManager:
         """Move a file or directory tree inside the vault."""
         source = self.resolve(rel)
         target = self.resolve(destination)
+        self._validate_leaf_name(target)
         if target.exists():
             raise FileExistsError(f"Destination already exists: {destination}")
         shutil.move(str(source), str(target))

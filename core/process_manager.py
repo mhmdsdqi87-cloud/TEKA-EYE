@@ -12,7 +12,7 @@ import psutil
 
 # Well-known system processes that must never be killed by remote control.
 protected_names: set[str] = {
-    "systemd", "init", "sshd", "caddy",
+    "systemd", "init", "sshd", "sshd-session", "caddy", "sudo", "cron",
     "smss.exe", "csrss.exe", "wininit.exe", "winlogon.exe",
     "services.exe", "lsass.exe", "svchost.exe", "dwm.exe",
     "explorer.exe", "registry", "system", "idle",
@@ -83,18 +83,20 @@ def list_processes() -> list[dict]:
     return entries
 
 
-def kill_process(pid: int, allow_protected: bool = False) -> bool:
-    """Terminate a process, refusing protected ones unless overridden.
+def kill_process(pid: int) -> bool:
+    """Terminate a process, refusing protected ones unconditionally.
 
-    Sends SIGTERM/WM_CLOSE equivalent first, escalates to a hard kill
-    after a short grace period. Raises psutil.NoSuchProcess for unknown
-    pids and PermissionError for protected targets.
+    The protected-process policy is server-owned: there is no override
+    parameter, so a remote caller can never weaken it. Sends
+    SIGTERM/WM_CLOSE equivalent first, escalates to a hard kill after a
+    short grace period. Raises psutil.NoSuchProcess for unknown pids and
+    PermissionError for protected targets.
     """
     proc = psutil.Process(pid)  # raises psutil.NoSuchProcess when missing
-    if is_protected(proc) and not allow_protected:
+    if is_protected(proc):
         raise PermissionError(
             f"Process {pid} is a protected system process; "
-            "termination requires explicit host-operator override"
+            "termination over the API is always refused"
         )
     proc.terminate()
     try:

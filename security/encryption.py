@@ -10,6 +10,7 @@ from __future__ import annotations
 import ipaddress
 import os
 import ssl
+import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -79,3 +80,44 @@ def make_ssl_context(cert_path: str | Path, key_path: str | Path) -> ssl.SSLCont
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(certfile=str(cert_file), keyfile=str(key_file))
     return context
+
+
+def _main(argv: list[str]) -> int:
+    """CLI entry point: generate a self-signed LAN certificate.
+
+    Usage::
+
+        python -m security.encryption --generate-cert [--out-dir DIR] [--hostname NAME]
+
+    Writes ``teka-eye-cert.pem`` and ``teka-eye-key.pem`` into the
+    output directory (default: ~/.teka_eye/tls) and prints both paths.
+    The key is written with 0600 permissions where the OS honors them.
+    """
+    import argparse
+
+    parser = argparse.ArgumentParser(
+        prog="python -m security.encryption",
+        description="Generate a self-signed TLS certificate for the TEKA EYE host.",
+    )
+    parser.add_argument("--generate-cert", action="store_true", help="generate the certificate/key pair")
+    parser.add_argument("--out-dir", default=str(Path.home() / ".teka_eye" / "tls"), help="output directory")
+    parser.add_argument("--hostname", default="teka-eye.local", help="hostname recorded in the certificate")
+    args = parser.parse_args(argv)
+    if not args.generate_cert:
+        parser.print_help()
+        return 1
+    out_dir = Path(args.out_dir).expanduser()
+    cert_path = out_dir / "teka-eye-cert.pem"
+    key_path = out_dir / "teka-eye-key.pem"
+    created = ensure_self_signed_cert(cert_path, key_path, hostname=args.hostname)
+    if created:
+        print(f"Generated certificate: {cert_path}")
+        print(f"Generated private key:  {key_path}")
+        print("Point TEKA_EYE_TLS_CERT / TEKA_EYE_TLS_KEY at these files to enable HTTPS.")
+    else:
+        print(f"Reusing existing certificate at {cert_path}")
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover - exercised manually
+    raise SystemExit(_main(sys.argv[1:]))

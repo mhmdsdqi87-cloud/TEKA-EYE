@@ -53,12 +53,16 @@ class ProcessInfo(BaseModel):
 
 
 class ProcessKillRequest(BaseModel):
-    """Request to terminate a process by pid."""
+    """Request to terminate a process by pid.
+
+    Deliberately carries NO override flag: the protected-process policy
+    is a server-side decision and can never be altered by request
+    parameters. Protected targets are always refused over the API.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     pid: int = Field(ge=1)
-    allow_protected: bool = False
 
 
 class FileEntry(BaseModel):
@@ -110,23 +114,41 @@ class PairClaimRequest(BaseModel):
 
 
 class SessionStartRequest(BaseModel):
-    """Request to open an authorized session for an approved device."""
+    """Request to open an authorized session for an approved device.
+
+    Deliberately carries NO profile field: the session profile is always
+    the profile the host operator assigned to the device in the
+    registry. Clients cannot escalate their own privileges.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     device_id: str
     token: str
-    profile: Optional[str] = None
 
 
 class AuditEntry(BaseModel):
-    """One structured audit record."""
+    """One structured, chain-linked audit record."""
 
     timestamp: str
     category: str
     severity: str
     message: str
     device_id: Optional[str] = None
+    actor: Optional[str] = None
+    operation: Optional[str] = None
+    result: Optional[str] = None
+    prev_hash: Optional[str] = None
+    entry_hash: Optional[str] = None
+
+
+class SessionInfo(BaseModel):
+    """Public view of one active host session (no token material)."""
+
+    session_id: str
+    device_id: str
+    profile: str
+    started_at: str
 
 
 class EmergencyStopRequest(BaseModel):

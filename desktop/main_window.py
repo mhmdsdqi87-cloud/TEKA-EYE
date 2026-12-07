@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Callable, Optional
 
 from PySide6.QtGui import QCloseEvent
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QTimer, Signal
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -31,6 +31,11 @@ class MainWindow(QMainWindow):
 
     REFRESH_INTERVAL_MS = 2000
 
+    # Thread-safe bridges: the FastAPI worker thread emits these and Qt
+    # delivers them as queued invocations on the GUI thread.
+    sessionsChanged = Signal(list)
+    captureChanged = Signal(bool)
+
     def __init__(
         self,
         metrics_provider: Optional[Callable[[], dict]] = None,
@@ -46,6 +51,8 @@ class MainWindow(QMainWindow):
         self._metrics_provider = metrics_provider
         self._emergency_callback = emergency_callback
         self._on_shutdown = on_shutdown
+        self.sessionsChanged.connect(self.set_sessions)
+        self.captureChanged.connect(self._set_capture_state)
 
         self.setStyleSheet(build_qss())
         central = QWidget(self)
@@ -64,7 +71,8 @@ class MainWindow(QMainWindow):
         self._server_label = QLabel(f"SERVER  {server_address}")
         self._lan_label = QLabel("LAN ENABLED" if lan_allowed else "LOCALHOST ONLY")
         self._sessions_label = QLabel("SESSIONS  0")
-        for label in (self._server_label, self._lan_label, self._sessions_label):
+        self._capture_label = QLabel("CAPTURE  OFF")
+        for label in (self._server_label, self._lan_label, self._sessions_label, self._capture_label):
             label.setObjectName("statusLabel")
             status_row.addWidget(label)
         status_row.addStretch(1)
@@ -94,6 +102,18 @@ class MainWindow(QMainWindow):
         self._session_list.clear()
         self._session_list.addItems(sessions)
         self._sessions_label.setText(f"SESSIONS  {len(sessions)}")
+
+    def post_sessions(self, sessions: list[str]) -> None:
+        """Thread-safe session update: safe to call from any thread."""
+        self.sessionsChanged.emit(list(sessions))
+
+    def post_capture_state(self, active: bool) -> None:
+        """Thread-safe capture-indicator update: safe from any thread."""
+        self.captureChanged.emit(bool(active))
+
+    def _set_capture_state(self, active: bool) -> None:
+        """Reflect the consent-gated capture state (GUI thread only)."""
+        self._capture_label.setText("CAPTURE  ON" if active else "CAPTURE  OFF")
 
     def _refresh_metrics(self) -> None:
         """Poll the metrics provider and refresh the dashboard cards."""

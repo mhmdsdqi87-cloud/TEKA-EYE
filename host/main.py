@@ -5,12 +5,14 @@ Startup order:
 1. configure logging and print the console banner
 2. create the QApplication and the (hidden) console ``MainWindow``
 3. start the local API server thread (non-blocking)
-4. run the TEKA EYE INIT SEQUENCE (desktop.splash): a ~20 second
+4. optionally start the LAN discovery responder (only when LAN mode is
+   explicitly enabled) and wire the session/capture indicator bridge
+5. run the TEKA EYE INIT SEQUENCE (desktop.splash): a ~20 second
    cinematic splash that performs the *genuine* initialization tasks -
    config validation, vault verification, audit-log arming, waiting for
    the API server to come online, first metrics sampling - paced across
    its SCAN phase, then cross-fades into the console window
-5. fall back to the plain blocking wait + ``window.show()`` path when
+6. fall back to the plain blocking wait + ``window.show()`` path when
    the splash is disabled (``TEKA_EYE_SPLASH=0``) or fails
 
 Run from the repository root:
@@ -38,7 +40,7 @@ from host.configuration import HostSettings, get_settings
 from host.server import emergency_stop_all
 
 PRODUCT_NAME = "TEKA EYE"
-PRODUCT_VERSION = "0.1.0"
+PRODUCT_VERSION = "0.2.0"
 SERVER_STARTUP_TIMEOUT_SECONDS = 10.0
 
 log = logging.getLogger(__name__)
@@ -89,6 +91,26 @@ def _wait_api_server(server: uvicorn.Server, deadline: float) -> bool:
     while not server.started and time.monotonic() < deadline:
         time.sleep(0.05)
     return bool(server.started)
+
+
+def _start_discovery(settings: HostSettings) -> "object | None":
+    """Start the LAN discovery responder when LAN exposure is enabled.
+
+    Discovery advertises only the service name, API port, and hostname —
+    never credentials. It is off in loopback mode because there is
+    nothing for the LAN to find.
+    """
+    if not settings.allow_lan:
+        return None
+    try:
+        from network.discovery import DiscoveryResponder
+
+        responder = DiscoveryResponder(settings.host_port)
+        responder.start()
+        return responder
+    except Exception:
+        log.warning("discovery responder failed to start", exc_info=True)
+        return None
 
 
 # --------------------------------------------------------------------------
@@ -195,9 +217,33 @@ def _build_init_steps(
     return steps, tasks
 
 
-# --------------------------------------------------------------------------
-# main
-# --------------------------------------------------------------------------
+def _wire_console_bridge(window: MainWindow) -> None:
+    """Bridge host-server session/capture state into the GUI (thread-safe).
+
+    The FastAPI thread cannot touch Qt widgets directly, so the window
+    exposes Qt Signals; emitting from a worker thread is delivered as a
+    queued invocation on the GUI thread.
+    """
+    try:
+        from host.server import CAPTURE, INPUT, SESSIONS
+
+        def push_sessions() -> None:
+            entries = SESSIONS.active_sessions()
+            lines = [
+                f"{entry['device_id']}  ·  {entry['profile']}  ·  since {entry['started_at'][11:19]}Z"
+                for entry in entries
+            ]
+            window.post_sessions(lines)
+
+        def push_capture(active: bool) -> None:
+            window.post_capture_state(bool(active))
+
+        SESSIONS.on_change = push_sessions
+        CAPTURE.set_host_indicator(push_capture)
+        INPUT.set_indicator(push_capture)
+        push_sessions()
+    except Exception:
+        log.warning("console bridge wiring failed; window will not show live sessions", exc_info=True)
 
 
 def main() -> int:
@@ -223,6 +269,7 @@ def main() -> int:
     server, thread = _start_api_server(settings)
     deadline = time.monotonic() + SERVER_STARTUP_TIMEOUT_SECONDS
     deadline_holder = {"deadline": deadline}
+    discovery = _start_discovery(settings)
 
     # The console window is created hidden; the splash reveals it at the
     # handoff. If the splash is disabled it is shown the plain way below.
@@ -233,6 +280,7 @@ def main() -> int:
         server_address=settings.server_address,
         lan_allowed=settings.allow_lan,
     )
+    _wire_console_bridge(window)
 
     try:
         from desktop.splash import load_config, run_splash
@@ -257,6 +305,11 @@ def main() -> int:
 
     server.should_exit = True
     thread.join(timeout=5.0)
+    if discovery is not None:
+        try:
+            discovery.stop()
+        except Exception:
+            pass
     return exit_code
 
 

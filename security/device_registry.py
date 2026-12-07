@@ -22,6 +22,7 @@ from security.authentication import (
     generate_session_token,
     hash_token,
 )
+from security.permissions import PermissionProfile
 
 
 def _utcnow() -> str:
@@ -123,23 +124,40 @@ class DeviceRegistry:
         return record, token
 
     def approve(self, device_id: str, profile: str = "OPERATOR") -> DeviceRecord:
-        """Approve a pending device with a permission profile."""
+        """Approve a pending device with a permission profile.
+
+        State machine guard: only PENDING devices can be approved and
+        approved devices may have their profile re-assigned. REVOKED
+        devices can never be resurrected through approval — they must
+        re-pair with a fresh code and be approved again. Raises KeyError
+        for unknown devices and ValueError for revoked devices or
+        invalid profile names.
+        """
+        resolved = PermissionProfile.from_value(profile)  # ValueError on unknown
         with self._lock:
             record = self._devices.get(device_id)
             if record is None:
                 raise KeyError(f"Unknown device: {device_id}")
+            if record.status == DeviceRecord.STATUS_REVOKED:
+                raise ValueError("Revoked devices cannot be approved again; a new pairing is required")
             record.status = DeviceRecord.STATUS_APPROVED
-            record.profile = profile
+            record.profile = resolved.value
             self._save_locked()
         return record
 
     def revoke(self, device_id: str) -> DeviceRecord:
-        """Revoke a device; its token stops working immediately."""
+        """Revoke a device; its token stops working immediately.
+
+        The stored token hash is destroyed so the credential cannot be
+        resurrected by a status flip: re-approval issues a fresh token
+        only through a new pairing claim.
+        """
         with self._lock:
             record = self._devices.get(device_id)
             if record is None:
                 raise KeyError(f"Unknown device: {device_id}")
             record.status = DeviceRecord.STATUS_REVOKED
+            record.token_hash = ""
             self._save_locked()
         return record
 
