@@ -29,6 +29,7 @@ releases them immediately.
 """
 from __future__ import annotations
 
+import os
 import platform
 import threading
 import time
@@ -78,6 +79,7 @@ LOCAL_ORIGINS = [
     "http://localhost:8787", "http://127.0.0.1:8787",
 ]
 PAIRING_CLAIM_PATH = "/api/devices/pair/claim"
+SESSIONS_START_PATH = "/api/sessions/start"
 _MUTATING_METHODS = {"POST", "PATCH", "PUT", "DELETE"}
 
 settings = get_settings()
@@ -87,6 +89,45 @@ AUDIT = AuditLog(settings.data_dir)
 PAIRING = PairingCodeStore()
 DEVICES = DeviceRegistry(settings.data_dir, PAIRING)
 FILES = FileManager(settings.vault_roots)
+
+
+def _load_local_ipc_secret() -> str:
+    """Resolve the credential that local processes must present to act as operator.
+
+    Loopback is a NETWORK address, not a human identity: any local
+    reverse proxy (or co-located service) can make requests that appear
+    to originate from 127.0.0.1. The physical owner's trust is therefore
+    carried by a secret, not by the socket peer address:
+
+    1. ``TEKA_EYE_LOCAL_IPC_SECRET`` env override (deployment-controlled).
+    2. A persistent secret file in the data directory, created with
+       owner-only permissions so the co-located desktop app and the
+       Control Center can read it, but other local users cannot.
+    3. An ephemeral in-memory secret as fail-safe fallback (fail-closed:
+       local callers simply get no implicit operator trust).
+    """
+    env_secret = os.environ.get("TEKA_EYE_LOCAL_IPC_SECRET", "").strip()
+    if env_secret:
+        return env_secret
+    secret_path = settings.data_dir / "local_ipc_secret"
+    try:
+        if secret_path.exists():
+            value = secret_path.read_text(encoding="utf-8").strip()
+            if value:
+                return value
+        value = generate_session_token()
+        secret_path.write_text(value + "\n", encoding="utf-8")
+        try:
+            secret_path.chmod(0o600)
+        except OSError:
+            pass  # best effort on filesystems without POSIX modes
+        return value
+    except OSError:
+        # Fail-closed: without a storable secret, no implicit loopback trust.
+        return generate_session_token()
+
+
+LOCAL_IPC_SECRET = _load_local_ipc_secret()
 
 
 class SessionStore:
@@ -298,7 +339,11 @@ def resolve_auth(
     This is authentication only — it says WHO the caller is. Privileged
     endpoints additionally demand capabilities via :func:`require`.
     """
-    if request.url.path == PAIRING_CLAIM_PATH:
+    if request.url.path in (PAIRING_CLAIM_PATH, SESSIONS_START_PATH):
+        # Self-authenticating bootstrap endpoints: the pairing claim proves
+        # possession of the single-use code, and sessions/start proves the
+        # device token carried in the (hash-compared) body. Both perform
+        # their own strict authentication and refuse invalid credentials.
         return AuthContext(kind="pairing")
     token = _bearer_token(authorization)
     if token:
@@ -319,21 +364,24 @@ def resolve_auth(
                 profile=device.profile,
                 capabilities=capabilities_for(device.profile),
             )
+        if constant_time_compare(hash_token(token), hash_token(LOCAL_IPC_SECRET)):
+            return AuthContext(
+                kind="operator", profile="OPERATOR_CONSOLE", capabilities=ALL_CAPABILITIES,
+            )
         AUDIT.log(
             "AUTH", "Rejected request with invalid credentials", "WARNING",
             actor=request.client.host if request.client else "unknown", result="denied",
         )
         raise HTTPException(status_code=401, detail="Invalid or expired credentials")
     client_ip = request.client.host if request.client else ""
-    if client_ip in LOCAL_HOSTS:
-        return AuthContext(
-            kind="operator", profile="OPERATOR_CONSOLE", capabilities=ALL_CAPABILITIES,
-        )
+    # No token, from anywhere: refused. Loopback included — a local proxy
+    # or co-located process is not the physical owner. Local components
+    # (Control Center, desktop app) authenticate with LOCAL_IPC_SECRET.
     AUDIT.log(
-        "AUTH", "Rejected unauthenticated remote request", "WARNING",
+        "AUTH", "Rejected unauthenticated request (no credential presented)", "WARNING",
         actor=client_ip or "unknown", result="denied",
     )
-    raise HTTPException(status_code=401, detail="Authentication required for remote access")
+    raise HTTPException(status_code=401, detail="Authentication required; present a valid credential")
 
 
 def require(capability: str):

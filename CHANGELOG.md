@@ -4,6 +4,34 @@ All notable changes to TEKA EYE are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com) and the
 project adheres to [Semantic Versioning](https://semver.org).
 
+## [0.3.0] — 2026-12-07
+
+### Security
+
+- **Loopback no longer implies operator identity.** The host refused
+  unauthenticated remote callers but silently granted every capability to
+  unauthenticated *loopback* callers — so any co-located reverse proxy (or
+  an exposed gateway port with a permissive forward rule) could act as the
+  physical owner. The host now requires a **local IPC secret**
+  (`TEKA_EYE_LOCAL_IPC_SECRET`, or the auto-generated
+  `<data_dir>/local_ipc_secret` file, mode 0600) from local first-party
+  components and refuses bare-loopback operator access exactly like LAN
+  access. Regression tests cover: unauthenticated loopback (401), wrong
+  secret (401), correct secret (operator), and emergency stop without a
+  credential (401).
+- The self-authenticating bootstrap endpoints (`/api/devices/pair/claim`,
+  `/api/sessions/start`) remain public by design: the first proves the
+  single-use pairing code, the second proves the device token in the
+  request body — both refuse invalid credentials with an audit entry.
+- The Control Center's kill switch now presents the shared local IPC
+  secret to the host (legacy `TEKA_EYE_HOST_TOKEN` still accepted).
+
+### Added
+
+- **About view** in the console: product identity, design principles,
+  architecture layers and the repository's topic tags, with
+  reduced-motion-safe entrance animations.
+
 ## [0.2.0] — 2026-12-07
 
 ### Security (the hardening release)

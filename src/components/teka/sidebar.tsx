@@ -8,6 +8,7 @@ import {
   Smartphone,
   ShieldCheck,
   Radio,
+  Info,
 } from "lucide-react";
 import { TekaEyeLogo, TekaWordmark } from "./logo";
 import { useTekaStore, type ViewKey } from "@/lib/teka/store";
@@ -29,6 +30,7 @@ const NAV: { key: ViewKey; label: string; icon: React.ComponentType<{ className?
   { key: "files", label: "File Manager", icon: FolderOpen },
   { key: "devices", label: "Devices", icon: Smartphone },
   { key: "security", label: "Security & Audit", icon: ShieldCheck },
+  { key: "about", label: "About", icon: Info },
 ];
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {

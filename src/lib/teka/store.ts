@@ -6,7 +6,8 @@ export type ViewKey =
   | "processes"
   | "files"
   | "devices"
-  | "security";
+  | "security"
+  | "about";
 
 export const VIEW_TITLES: Record<ViewKey, string> = {
   dashboard: "Command Dashboard",
@@ -15,6 +16,7 @@ export const VIEW_TITLES: Record<ViewKey, string> = {
   files: "File Manager",
   devices: "Device Management",
   security: "Security & Audit",
+  about: "About TEKA EYE",
 };
 
 interface TekaState {

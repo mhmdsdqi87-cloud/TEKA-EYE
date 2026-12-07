@@ -12,6 +12,7 @@ import { ProcessesView } from "@/components/teka/views/processes";
 import { FilesView } from "@/components/teka/views/files";
 import { DevicesView } from "@/components/teka/views/devices";
 import { SecurityView } from "@/components/teka/views/security";
+import { AboutView } from "@/components/teka/views/about";
 import { OperatorGate } from "@/components/teka/operator-gate";
 import { useTekaStore } from "@/lib/teka/store";
 
@@ -22,6 +23,7 @@ const VIEWS = {
   files: FilesView,
   devices: DevicesView,
   security: SecurityView,
+  about: AboutView,
 } as const;
 
 type GateState = "loading" | "setup" | "login" | "ready";

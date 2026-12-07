@@ -19,7 +19,11 @@ type HostResult =
  * update is never reported as a full success.
  */
 async function notifyHostEmergencyStop(): Promise<HostResult> {
-  const token = process.env.TEKA_EYE_HOST_TOKEN;
+  // The host no longer trusts bare loopback connections: local callers
+  // must present the shared local IPC secret (TEKA_EYE_LOCAL_IPC_SECRET,
+  // with the legacy TEKA_EYE_HOST_TOKEN name still accepted).
+  const token =
+    process.env.TEKA_EYE_LOCAL_IPC_SECRET || process.env.TEKA_EYE_HOST_TOKEN;
   try {
     const res = await fetch(`${HOST_URL}/api/security/emergency-stop`, {
       method: "POST",

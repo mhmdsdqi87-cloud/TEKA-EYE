@@ -75,7 +75,7 @@ Authentication answers *who you are*; authorization answers *what you may do*. T
 | Read audit trail / verify chain | No | No | No | Yes |
 | Emergency stop | No | No | No | Yes |
 
-The physical host operator at the loopback console holds every capability — presence at the machine is the strongest authorization TEKA EYE recognizes, and it is validated by the network layer, not by any client-supplied field.
+The physical host operator's identity is carried by the **local IPC secret**, not by the socket peer address. Loopback is a network address, not a human: any co-located reverse proxy or service can produce requests that appear to come from `127.0.0.1`. The host therefore refuses unauthenticated loopback calls exactly like LAN calls, and grants full operator capabilities only to callers presenting the shared secret (`TEKA_EYE_LOCAL_IPC_SECRET`, or the auto-generated `<data_dir>/local_ipc_secret` file with owner-only permissions). Co-located first-party components — the Control Center and the desktop app — read that secret; every other local process is unauthenticated until the owner grants it a credential.
 
 > On the Control Center, the *operator console* (PIN holder) performs administration; *devices* perform within their profile. The matrix above applies to devices on the host API.
 

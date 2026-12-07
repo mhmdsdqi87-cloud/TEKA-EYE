@@ -26,6 +26,9 @@ from security.authentication import PairingCodeStore
 from security.device_registry import DeviceRegistry
 
 
+IPC_SECRET = "test-local-ipc-secret"
+
+
 class HostSecurityTestCase(unittest.TestCase):
     """Base harness: isolated stores + a loopback TestClient."""
 
@@ -33,19 +36,26 @@ class HostSecurityTestCase(unittest.TestCase):
         self._tmp = Path(tempfile.mkdtemp(prefix="teka-auth-test-"))
         self._vault = self._tmp / "vault"
         self._vault.mkdir()
-        self._saved = (srv.AUDIT, srv.PAIRING, srv.DEVICES, srv.SESSIONS, srv.FILES, srv._lockout_until)
+        self._saved = (
+            srv.AUDIT, srv.PAIRING, srv.DEVICES, srv.SESSIONS, srv.FILES,
+            srv._lockout_until, srv.LOCAL_IPC_SECRET,
+        )
         srv.AUDIT = AuditLog(self._tmp)
         srv.PAIRING = PairingCodeStore()
         srv.DEVICES = DeviceRegistry(self._tmp, srv.PAIRING)
         srv.SESSIONS = srv.SessionStore(3600)
         srv.FILES = srv.FileManager([str(self._vault)])
         srv._lockout_until = 0.0
+        srv.LOCAL_IPC_SECRET = IPC_SECRET
         for engine in (srv.CAPTURE, srv.INPUT):
             engine.set_session_validator(srv.SESSIONS.validate_token)
         self.client = TestClient(srv.app, base_url="http://127.0.0.1", client=("127.0.0.1", 51000))
 
     def tearDown(self) -> None:
-        srv.AUDIT, srv.PAIRING, srv.DEVICES, srv.SESSIONS, srv.FILES, srv._lockout_until = self._saved
+        (
+            srv.AUDIT, srv.PAIRING, srv.DEVICES, srv.SESSIONS, srv.FILES,
+            srv._lockout_until, srv.LOCAL_IPC_SECRET,
+        ) = self._saved
         for engine in (srv.CAPTURE, srv.INPUT):
             engine.set_session_validator(srv.SESSIONS.validate_token)
 
@@ -56,6 +66,10 @@ class HostSecurityTestCase(unittest.TestCase):
         record, token = srv.DEVICES.pair_request(name, "phone", code)
         srv.DEVICES.approve(record.device_id, profile)
         return record, token
+
+    def _operator_headers(self) -> dict:
+        """Headers the co-located operator console presents (local IPC secret)."""
+        return {"Authorization": f"Bearer {IPC_SECRET}"}
 
     def _remote_client(self) -> TestClient:
         """A client that presents as a LAN device behind a port-forward.
@@ -135,9 +149,23 @@ class AuthorizationMatrixTests(HostSecurityTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(srv.DEVICES.get_device(pending.device_id).status, "APPROVED")
 
-    def test_loopback_operator_passes_without_token(self) -> None:
-        response = self.client.get("/api/devices")
+    def test_loopback_operator_passes_with_local_ipc_secret(self) -> None:
+        """The co-located console authenticates with the local IPC secret."""
+        response = self.client.get("/api/devices", headers=self._operator_headers())
         self.assertEqual(response.status_code, 200)
+
+    def test_loopback_without_token_is_no_longer_trusted(self) -> None:
+        """A local reverse proxy / co-located process is NOT the owner:
+        unauthenticated loopback requests must be refused like any LAN
+        client (regression test for the gateway open-proxy bypass)."""
+        response = self.client.get("/api/devices")
+        self.assertEqual(response.status_code, 401)
+
+    def test_loopback_with_wrong_secret_is_refused(self) -> None:
+        response = self.client.get(
+            "/api/devices", headers={"Authorization": "Bearer not-the-secret"},
+        )
+        self.assertEqual(response.status_code, 401)
 
     def test_remote_caller_without_token_is_refused(self) -> None:
         response = self._remote_client().get("/api/devices")
@@ -178,21 +206,22 @@ class ApprovalStateTests(HostSecurityTestCase):
 
     def test_revoked_device_token_stops_working(self) -> None:
         record, token = self._pair_device("OPERATOR")
-        self.client.post(f"/api/devices/{record.device_id}/revoke")
+        self.client.post(f"/api/devices/{record.device_id}/revoke", headers=self._operator_headers())
         response = self.client.get("/api/devices", headers={"Authorization": f"Bearer {token}"})
         self.assertEqual(response.status_code, 401)
 
     def test_revoked_device_cannot_be_reapproved(self) -> None:
         record, _ = self._pair_device("OPERATOR")
-        self.client.post(f"/api/devices/{record.device_id}/revoke")
+        self.client.post(f"/api/devices/{record.device_id}/revoke", headers=self._operator_headers())
         response = self.client.post(
             f"/api/devices/{record.device_id}/approve", json={"profile": "ADMIN"},
+            headers=self._operator_headers(),
         )
         self.assertEqual(response.status_code, 409)
 
     def test_revoke_destroys_token_hash(self) -> None:
         record, _ = self._pair_device("OPERATOR")
-        self.client.post(f"/api/devices/{record.device_id}/revoke")
+        self.client.post(f"/api/devices/{record.device_id}/revoke", headers=self._operator_headers())
         self.assertEqual(srv.DEVICES.get_device(record.device_id).token_hash, "")
 
     def test_revoke_terminates_live_sessions(self) -> None:
@@ -200,7 +229,7 @@ class ApprovalStateTests(HostSecurityTestCase):
         started = self.client.post(
             "/api/sessions/start", json={"device_id": record.device_id, "token": token},
         ).json()
-        self.client.post(f"/api/devices/{record.device_id}/revoke")
+        self.client.post(f"/api/devices/{record.device_id}/revoke", headers=self._operator_headers())
         # The session token must be dead: no endpoint accepts it anymore.
         response = self.client.get("/api/audit", headers={"Authorization": f"Bearer {token}"})
         self.assertEqual(response.status_code, 401)
@@ -251,7 +280,7 @@ class EmergencyStopTests(HostSecurityTestCase):
     def test_emergency_stop_burns_codes_and_locks_reconnection(self) -> None:
         code = srv.PAIRING.create_code()  # a live code that must not survive
         record, token = self._pair_device("OPERATOR")
-        response = self.client.post("/api/security/emergency-stop", json={})
+        response = self.client.post("/api/security/emergency-stop", json={}, headers=self._operator_headers())
         self.assertEqual(response.status_code, 200)
         payload = response.json()
         self.assertGreaterEqual(payload["pairing_codes_burned"], 1)
@@ -270,8 +299,13 @@ class EmergencyStopTests(HostSecurityTestCase):
     def test_emergency_stop_terminates_sessions(self) -> None:
         record, token = self._pair_device("OPERATOR")
         self.client.post("/api/sessions/start", json={"device_id": record.device_id, "token": token})
-        self.client.post("/api/security/emergency-stop", json={})
+        self.client.post("/api/security/emergency-stop", json={}, headers=self._operator_headers())
         self.assertEqual(srv.SESSIONS.active_sessions(), [])
+
+    def test_emergency_stop_requires_capability_from_every_caller(self) -> None:
+        """Even loopback callers without the IPC secret cannot trigger it."""
+        response = self.client.post("/api/security/emergency-stop", json={})
+        self.assertEqual(response.status_code, 401)
 
 
 class NetworkGuardTests(HostSecurityTestCase):
@@ -280,7 +314,7 @@ class NetworkGuardTests(HostSecurityTestCase):
     def test_foreign_origin_post_is_blocked(self) -> None:
         response = self.client.post(
             "/api/security/emergency-stop", json={},
-            headers={"Origin": "https://evil.example"},
+            headers={"Origin": "https://evil.example", **self._operator_headers()},
         )
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.json()["error"], "CSRF_BLOCKED")
@@ -288,7 +322,7 @@ class NetworkGuardTests(HostSecurityTestCase):
     def test_allowed_origin_post_passes(self) -> None:
         response = self.client.post(
             "/api/security/emergency-stop", json={},
-            headers={"Origin": "http://localhost:3000"},
+            headers={"Origin": "http://localhost:3000", **self._operator_headers()},
         )
         self.assertEqual(response.status_code, 200)
 
